@@ -78,8 +78,10 @@ function applyModel(m, parts) {
 
 function makeCar(color, isPlayer, model) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.65, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12 });
-  const darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x10151c, metalness: 0.9, roughness: 0.12 });
+  // MeshStandardMaterial (not Physical): clearcoat doubles fragment cost on
+  // the whole car. Glossy metalness reads nearly identical at chase distance.
+  const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.65, roughness: 0.28 });
+  const darkGlass = new THREE.MeshStandardMaterial({ color: 0x10151c, metalness: 0.9, roughness: 0.12 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 1, roughness: 0.22 });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.95 });
   const rim = new THREE.MeshStandardMaterial({ color: 0xc9d2dc, metalness: 1, roughness: 0.3 });
@@ -240,8 +242,13 @@ function checkerTexture() {
 }
 
 export function createRenderer(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Perf: cap pixel ratio — at DPR 2 a 1080p canvas is 4x the pixels of
+  // DPR 1 for almost no visible gain behind a chase cam; 1.5 is the sweet
+  // spot. Antialias stays (MSAA on the default framebuffer is cheap).
+  const isLowEnd = (navigator.hardwareConcurrency || 8) <= 4
+    || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isLowEnd ? 1 : 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -258,7 +265,9 @@ export function createRenderer(canvas) {
   const sun = new THREE.DirectionalLight(0xffc98a, 3.4);
   sun.position.set(-60, 90, -40);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  // 1024 shadow map: at chase-cam distance it reads the same and renders
+  // its depth pass ~4x cheaper than 2048.
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -45; sun.shadow.camera.right = 45;
   sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
   sun.shadow.camera.far = 320; sun.shadow.bias = -0.0004;
@@ -531,7 +540,7 @@ export function createRenderer(canvas) {
   }
 
   // --- speed particles (wind streaks around player) ---
-  const P_COUNT = 240;
+  const P_COUNT = isLowEnd ? 90 : 240;
   const pGeo = new THREE.BufferGeometry();
   const pPos = new Float32Array(P_COUNT * 3);
   for (let i = 0; i < P_COUNT; i++) {
@@ -547,7 +556,7 @@ export function createRenderer(canvas) {
   scene.add(particles);
 
   // --- wheel dust: puffs spawned at rear tyres, scale+fading as they drift back ---
-  const D_COUNT = 120;
+  const D_COUNT = isLowEnd ? 50 : 120;
   const dGeo = new THREE.BufferGeometry();
   const dPos = new Float32Array(D_COUNT * 3);
   const dAge = new Float32Array(D_COUNT).fill(99);
@@ -568,7 +577,7 @@ export function createRenderer(canvas) {
     rainbow:  { color: 0xbc8cff, size: 0.55, opacity: 0.85, cycle: true },
     nitro:    { color: 0x58a6ff, size: 0.7, opacity: 0.95 },
   };
-  const T_COUNT = 900;
+  const T_COUNT = isLowEnd ? 350 : 900;
   const tGeo = new THREE.BufferGeometry();
   const tPos = new Float32Array(T_COUNT * 3);
   const tCol = new Float32Array(T_COUNT * 3);
@@ -647,9 +656,14 @@ export function createRenderer(canvas) {
     const pz = -((player?.x || 0) * TRACK_LEN);
 
     // recycle scenery behind camera to ahead (wrap along z relative to player)
-    const wrapZ = TRACK_LEN + 500;
-    for (const o of [...cacti, ...palms, ...bushes, ...tufts, ...mountains]) {
-      if (o.position.z > pz + 140) o.position.z -= wrapZ;
+    // Throttled to ~10x/sec and only touching objects that need wrapping —
+    // spreading the full array keeps per-frame JS/allocation near zero.
+    if (t - (draw._sceneryAt || 0) > 0.1) {
+      draw._sceneryAt = t;
+      const wrapZ = TRACK_LEN + 500;
+      for (const arr of [cacti, palms, bushes, tufts, mountains]) {
+        for (const o of arr) if (o.position.z > pz + 140) o.position.z -= wrapZ;
+      }
     }
 
     // clouds drift slowly

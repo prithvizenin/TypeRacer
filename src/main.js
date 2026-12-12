@@ -389,7 +389,8 @@ function loop(ts) {
     race.finishedOrder.push('You'); race.car.finishAt = performance.now();
   }
 
-  // HUD + text highlight
+  // HUD + text highlight — only write DOM values that actually changed
+  // (string writes every frame force style/layout work for nothing).
   // Live position: your place out of everyone, ranked by distance covered
   // (progress; finished bots count as ahead).
   const progresses = [snap.progress, ...botStates.map(b => b.progress)];
@@ -397,16 +398,21 @@ function loop(ts) {
   const ord = ['1st', '2nd', '3rd', '4th', '5th'][myPlace - 1] || `${myPlace}th`;
   const posEl = $('hud-pos');
   if (posEl) {
-    posEl.textContent = `${ord} / ${progresses.length}`;
+    const posText = `${ord} / ${progresses.length}`;
+    if (posEl.textContent !== posText) posEl.textContent = posText;
     posEl.parentElement.classList.toggle('pos-first', myPlace === 1);
     posEl.parentElement.classList.toggle('pos-last', myPlace === progresses.length && myPlace > 1);
   }
-  { const n = $('hud-nos'); if (n) { n.textContent = snap.nosUsed ? 'USED' : 'READY'; $('hud-nos-wrap').classList.toggle('ready', !snap.nosUsed); $('hud-nos-wrap').classList.toggle('used', snap.nosUsed); } }
-  $('hud-wpm').textContent = Math.round(snap.wpm);
-  $('hud-acc').textContent = `${Math.round(snap.accuracy * 100)}%`;
-  $('hud-streak').textContent = snap.streak;
+  { const n = $('hud-nos'); if (n) { const t = snap.nosUsed ? 'USED' : 'READY'; if (n.textContent !== t) n.textContent = t; $('hud-nos-wrap').classList.toggle('ready', !snap.nosUsed); $('hud-nos-wrap').classList.toggle('used', snap.nosUsed); } }
+  const wpmEl = $('hud-wpm'), accEl = $('hud-acc'), streakEl = $('hud-streak');
+  const wpmT = String(Math.round(snap.wpm));
+  if (wpmEl.textContent !== wpmT) wpmEl.textContent = wpmT;
+  const accT = `${Math.round(snap.accuracy * 100)}%`;
+  if (accEl.textContent !== accT) accEl.textContent = accT;
+  const streakT = String(snap.streak);
+  if (streakEl.textContent !== streakT) streakEl.textContent = streakT;
   $('hud-boost').classList.toggle('hidden', !race.car.boosting);
-  renderTargetText();
+  renderTargetText(); // no-op unless typing state changed this frame
   updateMinimap(snap, botStates);
 
   renderer.draw({ cars: runningCars(botStates) });
@@ -464,9 +470,17 @@ function finishRace(snap, botStates) {
 }
 
 // ---------- typing ----------
-function renderTargetText() {
+// Perf: full rebuild of ~250 char spans costs real frame time at 60fps.
+// The visual only changes on keystrokes (which call this directly), so the
+// per-frame loop call is gated on (index + correct/wrong/skipped counts)
+// actually changing — identical output, near-zero cost between keys.
+let _lastTextKey = '';
+function renderTargetText(force = false) {
   const el = $('target-text');
   const snap = race.stats.snapshot();
+  const key = `${snap.index}:${snap.correct}:${snap.mistakes}:${snap.nosUsed ? 1 : 0}`;
+  if (!force && key === _lastTextKey) return;
+  _lastTextKey = key;
   let html = '';
   let i = 0;
   while (i < race.text.length) {
@@ -547,6 +561,29 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
 });
 
+
+// ---------- phone / tablet prompt: this game needs a physical keyboard ----------
+// Shown only on touch devices with a small/coarse pointer screen, unless the
+// player previously chose "Continue anyway" (remembered in localStorage).
+// Purely advisory — the game still loads behind it and remains playable with
+// an on-screen keyboard; dismissing stores the choice for future visits.
+(function maybeShowMobilePrompt() {
+  const el = $('mobile-prompt');
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('typeracer.mobilePrompt.dismissed') === '1'; } catch {}
+  if (dismissed) return;
+  const ua = navigator.userAgent || '';
+  const isTouchDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
+    || (navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches);
+  const smallScreen = Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900
+    || window.matchMedia?.('(max-width: 900px)').matches;
+  if (isTouchDevice && smallScreen) el.classList.remove('hidden');
+  $('mobile-prompt-dismiss')?.addEventListener('click', () => {
+    el.classList.add('hidden');
+    try { localStorage.setItem('typeracer.mobilePrompt.dismissed', '1'); } catch {}
+  });
+})();
 
 buildModels(); buildTrails(); showLifetime(); showDaily();
 // Menu background: live demo race behind the Play button (starts once WebGL is up)
