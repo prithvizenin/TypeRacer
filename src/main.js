@@ -3,7 +3,7 @@ import { createRaceStats } from './stats.js';
 import { createCar, stepCar, triggerNos } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
-import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveTrail, TRAILS } from './storage.js';
+import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveTrail, TRAILS, dailyChallenges, recordDaily } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -86,6 +86,12 @@ function buildTrails() {
   }
   const note = $('trail-points-note');
   if (note) note.textContent = `(${pts.toLocaleString()} pts)`;
+}
+function showDaily() {
+  const list = $('daily-list'); if (!list) return;
+  const d = dailyChallenges();
+  list.innerHTML = d.items.map(it =>
+    `<li class="${it.done ? 'done' : ''}"><span>${it.done ? '✅' : '🎯'} ${it.label} <span class="d-prog">(${it.prog}/${it.goal})</span></span><span class="d-reward">+${it.reward} pts</span></li>`).join('');
 }
 function showLifetime() {
   const s = loadStats();
@@ -180,6 +186,16 @@ function startRace() {
     const trail = pickRandom(TRAILS.filter(t => t.id !== 'none')).id;
     return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, trail, wpm, state: null, finishAt: null };
   });
+  // Rare boss racer (~1 in 8 races): replaces the fastest bot; beat him for +500 bonus pts.
+  if (Math.random() < 0.125 && bots.length) {
+    const boss = bots[bots.length - 1];
+    const bossWpm = Math.max(65, Math.round((loadStats().bestWpm || 50) * 1.1) + 10);
+    const model = pickRandom(CAR_MODELS);
+    boss.bot = createBot(bossWpm);
+    boss.name = '👑 Wampus Rex'; boss.wpm = bossWpm;
+    boss.isBoss = true; boss.color = model.color; boss.model = model;
+    boss.trail = pickRandom(TRAILS.filter(t => t.id !== 'none')).id;
+  }
   race = { stats, car, bots, text, difficulty, length, finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false };
   currentRace = race;
 
@@ -339,6 +355,18 @@ function finishRace(snap, botStates) {
   });
   const myPlace = entries.findIndex(e => e.me) + 1;
   const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, place: myPlace, total: entries.length });
+  // Boss bonus: finish ahead of the boss bot
+  const bossEntry = entries.find(e => e.name.includes('Wampus Rex'));
+  let bossBonus = 0;
+  if (bossEntry) {
+    const myIdx = entries.indexOf(entries.find(e => e.me));
+    if (myIdx < entries.indexOf(bossEntry)) {
+      bossBonus = 500;
+      const s2 = loadStats(); s2.points = (s2.points || 0) + bossBonus;
+      try { localStorage.setItem('typeracer.stats.v1', JSON.stringify(s2)); } catch {}
+    }
+  }
+  const daily = recordDaily({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, nosUsed: snap.nosUsed, bestStreak: snap.bestStreak });
 
   $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1]}`;
   $('podium').innerHTML = entries.map((e, i) =>
@@ -347,12 +375,14 @@ function finishRace(snap, botStates) {
     [Math.round(snap.wpm), 'WPM'], [`${Math.round(snap.accuracy * 100)}%`, 'Accuracy'],
     [snap.mistakes, 'Mistakes'], [snap.bestStreak, 'Best streak'],
     [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'], [`+${stats.lastPoints || 0}`, 'Points earned'],
+    ...(bossBonus ? [[`+${bossBonus}`, '👑 Boss bonus!']] : []),
+    ...(daily.bonus ? [[`+${daily.bonus}`, 'Daily challenges']] : []),
   ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')
     + (stats.newTitles?.length ? `<div class="stat new-title"><b>🏅 ${stats.newTitles.join(', ')}</b><span>New title${stats.newTitles.length > 1 ? 's' : ''} earned!</span></div>` : '')
     + (snap.wpm >= stats.bestWpm && snap.wpm > 0 ? `<div class="stat"><b>New best!</b><span>${stats.bestWpm} WPM</span></div>` : '');
 
   $('race').classList.add('hidden'); $('results').classList.remove('hidden');
-  showLifetime();
+  showLifetime(); showDaily();
 }
 
 // ---------- typing ----------
@@ -438,6 +468,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
 });
 
-buildModels(); buildTrails(); showLifetime();
+buildModels(); buildTrails(); showLifetime(); showDaily();
 // Menu background: live demo race behind the Play button (starts once WebGL is up)
 if (ensureRenderer()) { renderer.resize(); startDemo(); }

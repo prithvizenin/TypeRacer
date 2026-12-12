@@ -44,6 +44,62 @@ export function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1
 export function saveMuted(m) { try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch {} }
 const TRAIL_KEY = 'typeracer.trail.v1';
 export function loadTrail(def) { try { return localStorage.getItem(TRAIL_KEY) || def; } catch { return def; } }
+const DAILY_KEY = 'typeracer.daily.v1';
+// Deterministic daily challenges from the date: same 3 all day, new set tomorrow.
+export function dailyChallenges(date = new Date()) {
+  const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); } catch {}
+  if (!saved || saved.date !== key) {
+    // simple seeded picks from pools
+    let seed = [...key].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const pick = arr => arr[Math.floor(rnd() * arr.length)];
+    const pool = [
+      { id: 'races3', label: 'Race 3 times', goal: 3, reward: 150 },
+      { id: 'races5', label: 'Race 5 times', goal: 5, reward: 250 },
+      { id: 'win1', label: 'Win 1 race', goal: 1, reward: 200 },
+      { id: 'win2', label: 'Win 2 races', goal: 2, reward: 350 },
+      { id: 'acc95', label: 'Finish a race at 95%+ accuracy', goal: 1, reward: 200 },
+      { id: 'acc98', label: 'Finish a race at 98%+ accuracy', goal: 1, reward: 350 },
+      { id: 'wpm60', label: 'Hit 60 WPM in a race', goal: 1, reward: 250 },
+      { id: 'nos', label: 'Use NOS in a race', goal: 1, reward: 100 },
+      { id: 'streak10', label: 'Reach a 10-key streak', goal: 1, reward: 150 },
+    ];
+    const chosen = [];
+    while (chosen.length < 3) { const c = pick(pool); if (!chosen.includes(c)) chosen.push(c); }
+    saved = { date: key, items: chosen.map(c => ({ ...c, prog: 0, done: false })) };
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify(saved)); } catch {}
+  }
+  return saved;
+}
+export function recordDaily(result) {
+  // result: {wpm, won, accuracy, nosUsed, bestStreak}
+  const d = dailyChallenges();
+  let bonus = 0;
+  for (const it of d.items) {
+    if (it.done) continue;
+    let hit = false;
+    switch (it.id) {
+      case 'races3': case 'races5': it.prog++; hit = it.prog >= it.goal; break;
+      case 'win1': if (result.won) { it.prog++; hit = it.prog >= it.goal; } break;
+      case 'win2': if (result.won) { it.prog++; hit = it.prog >= it.goal; } break;
+      case 'acc95': hit = result.accuracy >= 0.95; if (hit) it.prog = 1; break;
+      case 'acc98': hit = result.accuracy >= 0.98; if (hit) it.prog = 1; break;
+      case 'wpm60': hit = result.wpm >= 60; if (hit) it.prog = 1; break;
+      case 'nos': hit = !!result.nosUsed; if (hit) it.prog = 1; break;
+      case 'streak10': hit = result.bestStreak >= 10; if (hit) it.prog = 1; break;
+    }
+    if (hit) { it.done = true; it.prog = it.goal; bonus += it.reward; }
+  }
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch {}
+  if (bonus > 0) {
+    const s = loadStats();
+    s.points = (s.points || 0) + bonus; s.lastDailyBonus = bonus;
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+  }
+  return { challenges: d.items, bonus };
+}
 export function saveTrail(t) { try { localStorage.setItem(TRAIL_KEY, t); } catch {} }
 // Earnable trails: id, label, points needed to unlock, 3D particle config
 export const TRAILS = [
