@@ -4,7 +4,7 @@ import { createCar, stepCar } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES, BOT_COLOURS } from './bots.js';
 import { createRenderer } from './render3d.js';
 import { loadStats, saveResult, loadColour, saveColour } from './storage.js';
-import { sfx, isMuted, setMuted } from './audio.js';
+import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const COLOURS = ['#58a6ff', '#f778ba', '#e3b341', '#3fb950', '#ff7b72', '#bc8cff'];
@@ -79,9 +79,11 @@ function runningCars(botStates) {
 
 function countdown(done) {
   const el = $('countdown'); el.classList.remove('hidden');
+  engineStart();           // idle hum during countdown
   let n = 3;
   const tick = () => {
-    if (n > 0) { el.textContent = String(n); sfx.count(); n--; setTimeout(tick, 750); }
+    if (!race) return;     // quit during countdown: stay silent (guarded again in done)
+    if (n > 0) { el.textContent = String(n); sfx.count(n); n--; setTimeout(tick, 750); }
     else { el.textContent = 'GO!'; sfx.go(); el.style.color = '#3fb950'; setTimeout(() => { el.classList.add('hidden'); el.style.color = ''; done(); }, 450); }
   };
   tick();
@@ -90,7 +92,7 @@ function countdown(done) {
 // ---------- main loop ----------
 function loop(ts) {
   if (!race || race.over) return;
-  if (race.paused) { race.lastTs = ts; race.raf = requestAnimationFrame(loop); return; }
+  if (race.paused) { engineSet(0, false); race.lastTs = ts; race.raf = requestAnimationFrame(loop); return; }
   const dt = Math.min(100, ts - (race.lastTs || ts));
   race.lastTs = ts;
 
@@ -102,6 +104,9 @@ function loop(ts) {
   race.mistakeNow = false;
   if (race.car.boosting && !race.wasBoosting) sfx.boost();
   race.wasBoosting = race.car.boosting;
+  // engine pitch follows speed (fraction -> 0..1 against a fast reference)
+  engineSet(Math.min(1, race.car.speed * race.text.length / 9), race.car.boosting);
+  if (race.paused) engineSet(0, false);
 
   const botStates = race.bots.map(b => {
     b.state = b.bot.update(dt, race.text.length);
@@ -130,6 +135,7 @@ function loop(ts) {
 
 function finishRace(snap, botStates) {
   race.over = true; cancelAnimationFrame(race.raf);
+  engineStop();
   sfx.finish();
   const entries = [
     { name: 'You', me: true, finishAt: race.car.finishAt ?? null, progress: snap.progress },
@@ -196,6 +202,7 @@ function togglePause() {
 }
 
 function quitRace() {
+  engineStop();
   if (race) { race.over = true; cancelAnimationFrame(race.raf); }
   race = null; currentRace = null;
   $('countdown').classList.add('hidden'); $('paused-veil').classList.add('hidden');
