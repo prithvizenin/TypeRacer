@@ -1,4 +1,3 @@
-export const WPM_TO_FRACTION_PER_SEC = 1 / 3600; // reference at 300 chars; stepCar scales by textLength
 // fraction/sec for a given WPM = WPM * (5 chars/word) / 60 / textLength  (typed-progress rate)
 const ACCEL = 0.008;  // fraction/sec^2 — gentle ramp so speed feels like a car, not a switch
 const DECEL = 0.02;
@@ -28,11 +27,10 @@ export function stepCar(car, dtMs, input) {
   car.speed += Math.abs(delta) <= maxChange ? delta : Math.sign(delta) * maxChange;
   if (car.speed < 0) car.speed = 0;
 
-  car.x = Math.min(1, Math.max(0, car.x + car.speed * dt));
-  // Blend toward true typed progress if provided (keeps car & typing in sync).
-  if (typeof input.progress === 'number') {
-    car.x = Math.min(1, Math.max(0, car.x * 0.7 + input.progress * 0.3));
-  }
+  let nx = car.x + car.speed * dt;
+  // Nudge toward typed progress only forward (never backwards/teleport).
+  if (typeof input.progress === 'number' && input.progress > nx && input.progress - nx < 0.05) nx = input.progress;
+  car.x = Math.min(1, Math.max(car.x, nx));
   car.stutterMs = Math.max(0, car.stutterMs - dtMs);
   return car;
 }

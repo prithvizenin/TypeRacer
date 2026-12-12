@@ -30,12 +30,21 @@ export function createRaceStats(text, now = () => Date.now()) {
   function backspace() {
     if (index === 0) return;
     index--;
-    if (states[index] === 'wrong') mistakes = Math.max(0, mistakes - 1), streak = 0;
+    if (states[index] === 'wrong') { mistakes = Math.max(0, mistakes - 1); streak = 0; }
+    else if (states[index] === 'correct') {
+      streak = Math.max(0, streak - 1);
+      const i = correctTimes.lastIndexOf(correctTimes[correctTimes.length - 1]);
+      if (i >= 0) correctTimes.splice(i, 1); // undo its rolling-WPM credit
+      correctKeys = Math.max(0, correctKeys - 1);
+    }
     states[index] = 'pending';
     finishedAt = null;
   }
 
-  function pause() { if (pauseStart === null) pauseStart = now(); }
+  function pause() {
+    if (startedAt === null) return; // nothing to pause before typing starts
+    if (pauseStart === null) pauseStart = now();
+  }
   function resume() {
     if (pauseStart !== null) { pausedTotal += now() - pauseStart; pauseStart = null; }
   }

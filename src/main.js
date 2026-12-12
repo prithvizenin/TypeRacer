@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const COLOURS = ['#58a6ff', '#f778ba', '#e3b341', '#3fb950', '#ff7b72', '#bc8cff'];
 let playerColour = loadColour(COLOURS[0]);
 
-let race = null; // {stats, car, bots:[{bot,name,color,state}], text, finishedOrder, startAt, raf, lastTs, mistakeNow, wasBoosting}
+let race = null, currentRace = null; // {stats, car, bots:[{bot,name,color,state}], text, finishedOrder, startAt, raf, lastTs, mistakeNow, wasBoosting}
 let renderer = null;
 
 // ---------- lobby ----------
@@ -43,13 +43,18 @@ function startRace() {
     bot: createBot(wpm), name: BOT_NAMES[i], color: BOT_COLOURS[i], wpm, state: null, finishAt: null,
   }));
   race = { stats, car, bots, text, difficulty, length, finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false };
+  currentRace = race;
 
   $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
+  $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
   renderTargetText();
   if (!renderer) renderer = createRenderer($('track'));
   renderer.resize();
   renderer.draw({ cars: runningCars() });
-  countdown(() => { race.lastTs = performance.now(); race.raf = requestAnimationFrame(loop); });
+  countdown(() => {
+    if (!race || race !== currentRace) return; // quit/replaced during countdown
+    race.lastTs = performance.now(); race.raf = requestAnimationFrame(loop);
+  });
 }
 
 function runningCars(botStates) {
@@ -184,7 +189,8 @@ function togglePause() {
 
 function quitRace() {
   if (race) { race.over = true; cancelAnimationFrame(race.raf); }
-  race = null;
+  race = null; currentRace = null;
+  $('countdown').classList.add('hidden'); $('paused-veil').classList.add('hidden');
   $('race').classList.add('hidden'); $('lobby').classList.remove('hidden');
   showLifetime();
 }
@@ -198,5 +204,10 @@ $('pause-btn').onclick = togglePause;
 $('mute-btn').onclick = () => { setMuted(!isMuted()); $('mute-btn').textContent = isMuted() ? '🔇' : '🔊'; };
 $('mute-btn').textContent = isMuted() ? '🔇' : '🔊';
 window.addEventListener('resize', () => renderer?.resize());
+document.addEventListener('visibilitychange', () => {
+  // Hidden tab: auto-pause so elapsed/WPM doesn't punish the player (Review Focus #5).
+  const countdownActive = !$('countdown').classList.contains('hidden');
+  if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
+});
 
 buildColours(); showLifetime();

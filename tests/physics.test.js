@@ -30,6 +30,13 @@ test('streak >=5 boosts target', () => {
   }
   assert.ok(a.x > b.x);
 });
+test('progress never pulls car backwards', () => {
+  const car = createCar();
+  stepCar(car, 100, { rollingWpm: 60, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 300, progress: 0.9 });
+  const x1 = car.x;
+  stepCar(car, 100, { rollingWpm: 60, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 300, progress: 0.1 });
+  assert.ok(car.x >= x1, `x went ${x1} -> ${car.x}`);
+});
 test('huge dt is clamped (tab hidden does not teleport)', () => {
   const a = createCar();
   stepCar(a, 60000, { rollingWpm: 100, accuracy: 1, streak: 0, mistakeThisFrame: false });

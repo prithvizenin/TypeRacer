@@ -37,6 +37,22 @@ test('multi-char / modifier input is ignored, not counted', () => {
   assert.equal(snap.index, 0); assert.equal(snap.accuracy, 1);
 });
 
+test('backspace does not farm streak (fix does not double-count)', () => {
+  const s = createRaceStats('abcdef', () => 0);
+  for (let i = 0; i < 5; i++) { s.typeChar('a'); s.backspace(); }
+  assert.equal(s.snapshot(0).streak, 0);
+  assert.equal(s.snapshot(0).bestStreak, 1);
+});
+
+test('pause before first keystroke does not zero elapsed', () => {
+  let t = 0; const s = createRaceStats('hello world', () => t);
+  s.pause(); t = 5000; s.resume();
+  'hello world'.split('').forEach(c => { s.typeChar(c); t += 500; });
+  const snap = s.snapshot(t);
+  assert.ok(snap.elapsedMs > 4000, `elapsed ${snap.elapsedMs}`);
+  assert.ok(snap.wpm > 15, `wpm ${snap.wpm}`);
+});
+
 test('rolling wpm decays when typing stops', () => {
   let t = 0; const s = createRaceStats('a'.repeat(50), () => t);
   for (let i = 0; i < 25; i++) { t = i * 100; s.typeChar('a'); } // fast burst
