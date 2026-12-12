@@ -32,6 +32,12 @@ html = html.replace(/<link rel="stylesheet" href="styles\.css[^"]*" \/>/, `<link
 html = html.replace(/<script type="module" src="src\/main\.js[^"]*"><\/script>/, `<script type="module" src="app.${hash}.js"></script>`);
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
+// static extras (favicon etc.) copied verbatim
+for (const f of ['favicon.svg']) {
+  const src = path.join(root, f);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, f));
+}
+
 const manifest = { js: `app.${hash}.js`, css: `styles.${cssHash}.css`, builtAt: new Date().toISOString() };
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('built', manifest);

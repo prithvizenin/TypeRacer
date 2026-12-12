@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#0d1117"/>
+  <!-- checkered flag -->
+  <rect x="10" y="10" width="44" height="44" rx="4" fill="#f2f2f2"/>
+  <g fill="#111111">
+    <rect x="10" y="10" width="11" height="11"/>
+    <rect x="32" y="10" width="11" height="11"/>
+    <rect x="21" y="21" width="11" height="11"/>
+    <rect x="43" y="21" width="11" height="11"/>
+    <rect x="10" y="32" width="11" height="11"/>
+    <rect x="32" y="32" width="11" height="11"/>
+    <rect x="21" y="43" width="11" height="11"/>
+    <rect x="43" y="43" width="11" height="11"/>
+  </g>
+</svg>
