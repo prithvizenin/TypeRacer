@@ -45,7 +45,11 @@ export function stepCar(car, dtMs, input) {
   // backspacing a correct char never moves the car backwards.
   if (typeof input.progress === 'number') {
     const goal = Math.min(1, Math.max(car.x, input.progress));
-    const catchRate = car.nosActive ? 7 : car.boosting ? 6 : car.stutterMs > 0 ? 1.2 : 3.5;
+    // Once typing is complete (input.finished), sprint the remaining gap so
+    // the car visibly crosses the line instead of freezing short of it —
+    // especially after a backspace+retype, which resets streak/boost and
+    // leaves the car trailing progress by more than usual.
+    const catchRate = input.finished ? 8 : car.nosActive ? 7 : car.boosting ? 6 : car.stutterMs > 0 ? 1.2 : 3.5;
     let nx = car.x + (goal - car.x) * (1 - Math.exp(-catchRate * dt));
     if (goal - nx < 0.002) nx = goal; // settle exactly on progress (incl. the finish)
     car.speed = dt > 0 ? (nx - car.x) / dt : 0;

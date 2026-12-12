@@ -42,6 +42,18 @@ test('car settles exactly on progress=1 after a corrected mistake (finish glitch
   assert.equal(car.x, 1);
 });
 
+test('finished roll-out: car crosses line promptly even trailing without streak (backspace regression)', () => {
+  const car = createCar();
+  // Simulate: typing complete, streak reset by a corrected mistake, car
+  // trailing progress at 0.93. With finished=true it must reach 1 fast.
+  car.x = 0.93;
+  for (let i = 0; i < 40; i++) {
+    stepCar(car, 16, { rollingWpm: 0, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 250, progress: 1, finished: true });
+    if (car.x >= 1) break;
+  }
+  assert.equal(car.x, 1);
+});
+
 test('progress never pulls car backwards', () => {
   const car = createCar();
   stepCar(car, 100, { rollingWpm: 60, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 300, progress: 0.9 });

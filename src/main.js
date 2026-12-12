@@ -368,7 +368,7 @@ function loop(ts) {
   const snap = race.stats.snapshot();
   stepCar(race.car, dt, {
     rollingWpm: snap.rollingWpm, accuracy: snap.accuracy, streak: snap.streak,
-    mistakeThisFrame: race.mistakeNow, textLength: race.text.length, progress: snap.progress,
+    mistakeThisFrame: race.mistakeNow, textLength: race.text.length, progress: snap.progress, finished: snap.finished,
   });
   race.mistakeNow = false;
   if (race.car.boosting && !race.wasBoosting) sfx.boost();
@@ -419,7 +419,16 @@ function loop(ts) {
 
   // The race ends ONLY when the player has typed the whole text correctly —
   // bots finishing first no longer ends your race; you finish when done.
-  if (snap.finished) { finishRace(snap, botStates); return; }
+  // Roll-out: keep animating briefly after the last correct keystroke so the
+  // player car visibly crosses the finish line (it trails typed progress
+  // smoothly, and a backspace+retype leaves it further behind). Results
+  // appear once the car reaches x=1 (or after a 1.6s safety cap).
+  if (snap.finished) {
+    if (!race._finishRollAt) race._finishRollAt = performance.now();
+    const rolled = race.car.x >= 1;
+    const timedOut = performance.now() - race._finishRollAt > 1600;
+    if (rolled || timedOut) { finishRace(snap, botStates); return; }
+  }
   race.raf = requestAnimationFrame(loop);
 }
 
