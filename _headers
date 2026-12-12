@@ -1,0 +1,35 @@
+# Cloudflare Pages custom headers (copied into dist/ by the build).
+# Paths are matched in order; more specific rules below override per-header.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Access-Control-Allow-Origin: https://typeracer-6z5.pages.dev
+
+# HTML entry: short revalidation so new deploys appear quickly.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Content-hashed bundles (app.<10hex>.js, styles.<10hex>.css): immutable forever.
+# The hash in the filename changes whenever content changes, so the URL itself
+# is the cache-buster — no revalidation ever needed. This is the big perf win.
+/app.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/styles.*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+# Fonts (self-hosted, stable names but content rarely changes): long cache.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Favicon / static extras: moderate cache.
+/favicon.svg
+  Cache-Control: public, max-age=86400

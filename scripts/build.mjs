@@ -32,12 +32,17 @@ html = html.replace(/<link rel="stylesheet" href="styles\.css[^"]*" \/>/, `<link
 html = html.replace(/<script type="module" src="src\/main\.js[^"]*"><\/script>/, `<script type="module" src="app.${hash}.js"></script>`);
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
-// static extras (favicon etc.) copied verbatim
-for (const f of ['favicon.svg']) {
+// static extras (favicon, self-hosted fonts, Pages headers) copied verbatim
+for (const f of ['favicon.svg', '_headers']) {
   const src = path.join(root, f);
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, f));
 }
+const fontsDir = path.join(root, 'fonts');
+if (fs.existsSync(fontsDir)) {
+  fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
+  for (const f of fs.readdirSync(fontsDir)) fs.copyFileSync(path.join(fontsDir, f), path.join(out, 'fonts', f));
+}
 
-const manifest = { js: `app.${hash}.js`, css: `styles.${cssHash}.css`, builtAt: new Date().toISOString() };
-fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
-console.log('built', manifest);
+// No manifest.json: it was internal build metadata leaking hashed filenames;
+// Pages serves the hashed assets directly. (Add a real PWA manifest later if wanted.)
+console.log('built', { js: `app.${hash}.js`, css: `styles.${cssHash}.css` });

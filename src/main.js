@@ -7,6 +7,9 @@ import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveT
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
+// Escape text before interpolating into innerHTML templates, so a future
+// bot name / title / sentence containing '<' can never become live markup.
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function modelById(id) { return CAR_MODELS.find(m => m.id === id) || CAR_MODELS[0]; }
 let playerModel = modelById(loadModel(CAR_MODELS[0].id));
 // your display colour follows your model's paint
@@ -57,7 +60,7 @@ function buildModels() {
     b.type = 'button';
     b.className = 'model-card' + (m.id === playerModel.id ? ' selected' : '');
     b.setAttribute('aria-label', `Car model ${m.name}`);
-    b.innerHTML = modelSVG(m) + `<span class="model-name">${m.name}</span>`;
+    b.innerHTML = modelSVG(m) + `<span class="model-name">${esc(m.name)}</span>`;
     b.onclick = () => {
       playerModel = m; playerColour = m.color; saveModel(m.id); buildModels();
       // menu demo swaps to the chosen model immediately
@@ -76,7 +79,7 @@ function buildTrails() {
     b.className = 'trail-card' + (t.id === playerTrail ? ' selected' : '') + (locked ? ' locked' : '');
     b.style.color = t.color;
     b.setAttribute('aria-label', locked ? `${t.name} trail, unlocks at ${t.need} points` : `${t.name} trail`);
-    b.innerHTML = `● ${t.name}` + (locked ? `<span class="need">🔒 ${t.need} pts</span>` : '');
+    b.innerHTML = `● ${esc(t.name)}` + (locked ? `<span class="need">🔒 ${esc(t.need)} pts</span>` : '');
     b.onclick = () => {
       if (locked) return;
       playerTrail = t.id; saveTrail(t.id); buildTrails();
@@ -91,7 +94,7 @@ function showDaily() {
   const list = $('daily-list'); if (!list) return;
   const d = dailyChallenges();
   list.innerHTML = d.items.map(it =>
-    `<li class="${it.done ? 'done' : ''}"><span>${it.done ? '✅' : '🎯'} ${it.label} <span class="d-prog">(${it.prog}/${it.goal})</span></span><span class="d-reward">+${it.reward} pts</span></li>`).join('');
+    `<li class="${it.done ? 'done' : ''}"><span>${it.done ? '✅' : '🎯'} ${esc(it.label)} <span class="d-prog">(${esc(it.prog)}/${esc(it.goal)})</span></span><span class="d-reward">+${esc(it.reward)} pts</span></li>`).join('');
 }
 function showLifetime() {
   const s = loadStats();
@@ -462,15 +465,15 @@ function finishRace(snap, botStates) {
 
   $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1]}`;
   $('podium').innerHTML = entries.map((e, i) =>
-    `<li class="${e.me ? 'me' : ''}">${i + 1}. ${e.name}${e.me ? ' (you)' : ''} — ${Math.round(e.progress * 100)}%${e.finishAt ? '' : ' (racing…)'}</li>`).join('');
+    `<li class="${e.me ? 'me' : ''}">${i + 1}. ${esc(e.name)}${e.me ? ' (you)' : ''} — ${Math.round(e.progress * 100)}%${e.finishAt ? '' : ' (racing…)'}</li>`).join('');
   $('my-stats').innerHTML = [
     [Math.round(snap.wpm), 'WPM'], [`${Math.round(snap.accuracy * 100)}%`, 'Accuracy'],
     [snap.mistakes, 'Mistakes'], [snap.bestStreak, 'Best streak'],
     [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'], [`+${stats.lastPoints || 0}`, 'Points earned'],
     ...(bossBonus ? [[`+${bossBonus}`, '👑 Boss bonus!']] : []),
     ...(daily.bonus ? [[`+${daily.bonus}`, 'Daily challenges']] : []),
-  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')
-    + (stats.newTitles?.length ? `<div class="stat new-title"><b>🏅 ${stats.newTitles.join(', ')}</b><span>New title${stats.newTitles.length > 1 ? 's' : ''} earned!</span></div>` : '')
+  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')
+    + (stats.newTitles?.length ? `<div class="stat new-title"><b>🏅 ${esc(stats.newTitles.join(', '))}</b><span>New title${stats.newTitles.length > 1 ? 's' : ''} earned!</span></div>` : '')
     + (snap.wpm >= stats.bestWpm && snap.wpm > 0 ? `<div class="stat"><b>New best!</b><span>${stats.bestWpm} WPM</span></div>` : '');
 
   $('race').classList.add('hidden'); $('results').classList.remove('hidden');
@@ -507,7 +510,7 @@ function renderTargetText(force = false) {
       const st = race.stats.charState(i);
       const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : st === 'skipped' ? 'skipped' : '';
       const cur = i === snap.index ? ' current' : '';
-      html += `<span class="ch ${cls}${cur}">${race.text[i]}</span>`;
+      html += `<span class="ch ${cls}${cur}">${esc(race.text[i])}</span>`;
       i++;
     }
     html += '</span>';

@@ -2,9 +2,25 @@ const KEY = 'typeracer.stats.v1';
 const COLOUR_KEY = 'typeracer.colour.v1';
 const MUTE_KEY = 'typeracer.muted.v1';
 
+// Stored data is untrusted: anyone can edit localStorage in DevTools.
+// Validate/clamp every field on load so junk types/values can't corrupt
+// the game (NaN stats, string points, infinite levels, XSS-y titles).
+const _num = (v, lo, hi, def = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : def;
+function sanitizeStats(raw) {
+  const s = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  return {
+    bestWpm: Math.round(_num(s.bestWpm, 0, 400)),
+    wins: Math.round(_num(s.wins, 0, 1e7)),
+    races: Math.round(_num(s.races, 0, 1e7)),
+    points: Math.round(_num(s.points, 0, 1e9)),
+    lastPoints: Math.round(_num(s.lastPoints, 0, 1e6)),
+    lastDailyBonus: Math.round(_num(s.lastDailyBonus, 0, 1e6)),
+    titles: Array.isArray(s.titles) ? s.titles.filter(t => typeof t === 'string' && t.length <= 40).slice(0, 32) : [],
+  };
+}
 export function loadStats() {
-  try { return { bestWpm: 0, wins: 0, races: 0, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
-  catch { return { bestWpm: 0, wins: 0, races: 0 }; }
+  try { return sanitizeStats(JSON.parse(localStorage.getItem(KEY) || '{}')); }
+  catch { return sanitizeStats(null); }
 }
 export function saveResult({ wpm, won, accuracy = 1, place = 4, total = 4 }) {
   const s = loadStats();
@@ -50,6 +66,17 @@ export function dailyChallenges(date = new Date()) {
   const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); } catch {}
+  // Validate saved daily state: it lives in localStorage, so it can be
+  // hand-edited. Keep only well-formed items with clamped numbers.
+  if (saved && (!Array.isArray(saved.items) || saved.items.length !== 3 ||
+      !saved.items.every(it => it && typeof it.id === 'string' && typeof it.label === 'string' &&
+        typeof it.goal === 'number' && typeof it.reward === 'number'))) {
+    saved = null;
+  }
+  if (saved) for (const it of saved.items) {
+    it.prog = _num(it.prog, 0, 1e4); it.done = !!it.done;
+    it.goal = Math.round(_num(it.goal, 1, 1e4, 1)); it.reward = Math.round(_num(it.reward, 0, 1e6));
+  }
   if (!saved || saved.date !== key) {
     // simple seeded picks from pools
     let seed = [...key].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
