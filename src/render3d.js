@@ -456,12 +456,52 @@ export function createRenderer(canvas) {
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(texC) }));
     panel.position.set(0, 8.6, 0.45); g.add(panel);
     const panel2 = panel.clone(); panel2.rotation.y = Math.PI; panel2.position.z = -0.45; g.add(panel2);
+    // checkered banner strip under the beam + light boxes on the posts
+    const chk = checkerTexture(); chk.repeat.set(10, 1);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 2, 0.5, 0.1),
+      new THREE.MeshStandardMaterial({ map: chk, roughness: 0.7 }));
+    banner.position.set(0, 7.65, 0.42); g.add(banner);
+    for (const sx of [-ROAD_W / 2 - 1.5, ROAD_W / 2 + 1.5]) {
+      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.25), mat);
+      lb.position.set(sx, 9.6, 0); g.add(lb);
+      const lampColors = [0xff3b30, 0xffcc00, 0x3fb950];
+      lampColors.forEach((lc, li) => {
+        const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12),
+          new THREE.MeshBasicMaterial({ color: lc }));
+        lamp.position.set(sx, 10.05 - li * 0.45, 0.14); g.add(lamp);
+      });
+    }
     g.position.z = z;
     scene.add(g);
     return g;
   }
   gantry(6, '🏁 START', '#1f6feb');
   gantry(-TRACK_LEN, '🏁 FINISH', '#c62828');
+
+  // distance boards every 200m (progress .2/.4/.6/.8), both sides, off-road
+  function distanceBoard(prog) {
+    const g = new THREE.Group();
+    const label = `${Math.round((1 - prog) * 1000)}m`;
+    const texC = document.createElement('canvas'); texC.width = 256; texC.height = 128;
+    const xx = texC.getContext('2d');
+    xx.fillStyle = '#141a24'; xx.fillRect(0, 0, 256, 128);
+    xx.strokeStyle = '#e3b341'; xx.lineWidth = 8; xx.strokeRect(6, 6, 244, 116);
+    xx.font = '900 58px Orbitron, system-ui'; xx.fillStyle = '#ffd95e';
+    xx.textAlign = 'center'; xx.textBaseline = 'middle'; xx.fillText(label, 128, 68);
+    for (const sx of [-ROAD_W / 2 - 6, ROAD_W / 2 + 6]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, 0.25),
+        new THREE.MeshStandardMaterial({ color: 0x30363f, metalness: 0.6, roughness: 0.4 }));
+      post.position.set(sx, 1.6, 0); post.castShadow = true; g.add(post);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(texC) }));
+      board.position.set(sx, 3.4, 0); board.rotation.y = sx < 0 ? Math.PI / 5 : -Math.PI / 5;
+      g.add(board);
+    }
+    g.position.z = -prog * TRACK_LEN;
+    scene.add(g);
+    return g;
+  }
+  [0.2, 0.4, 0.6, 0.8].forEach(distanceBoard);
 
   // finish line (checkered strip on road)
   const finTex = checkerTexture(); finTex.repeat.set(6, 1);
