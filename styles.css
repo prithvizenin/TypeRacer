@@ -27,7 +27,7 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .hud .spacer{flex:1}
 .boost{color:var(--gold);font-weight:800}
 .track-wrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b1220}
-#track{display:block;width:100%;height:280px}
+#track{display:block;width:100%;height:380px}
 .countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:88px;font-weight:900;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.7);pointer-events:none}
 .veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.72);font-size:20px;font-weight:700}
 .target-text{font:600 22px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-height:96px;word-break:break-word}
@@ -45,7 +45,7 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .stats-grid .stat b{display:block;font-size:22px}
 .stats-grid .stat span{color:var(--muted);font-size:13px}
 @media (max-width:640px){
-  #track{height:220px}
+  #track{height:260px}
   .target-text{font-size:18px}
   .countdown{font-size:60px}
 }

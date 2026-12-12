@@ -2,7 +2,7 @@ import { pickText } from './texts.js';
 import { createRaceStats } from './stats.js';
 import { createCar, stepCar } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES, BOT_COLOURS } from './bots.js';
-import { createRenderer } from './render.js';
+import { createRenderer } from './render3d.js';
 import { loadStats, saveResult, loadColour, saveColour } from './storage.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 
@@ -48,7 +48,15 @@ function startRace() {
   $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
   $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
   renderTargetText();
-  if (!renderer) renderer = createRenderer($('track'));
+  try {
+    if (!renderer) renderer = createRenderer($('track'));
+    $('gl-loading')?.remove();
+  } catch (err) {
+    console.error('3D renderer failed to start:', err);
+    const gl = $('gl-loading');
+    if (gl) gl.textContent = '3D graphics could not start on this device — try a desktop browser with WebGL enabled.';
+    return;
+  }
   renderer.resize();
   renderer.draw({ cars: runningCars() });
   countdown(() => {
