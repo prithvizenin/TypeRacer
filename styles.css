@@ -209,6 +209,5 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .mobile-prompt-card{max-width:420px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .mobile-prompt-icon{font-size:44px;line-height:1}
 .mobile-prompt-card h2{font-size:22px;margin:10px 0 8px}
-.mobile-prompt-card p{color:var(--muted);font-size:15px;margin:0 0 18px}
+.mobile-prompt-card p{color:var(--muted);font-size:15px;margin:0}
 .mobile-prompt-card p b{color:var(--text)}
-.mobile-prompt-card .mobile-prompt-note{margin:14px 0 0;font-size:13px}

@@ -5,6 +5,7 @@ import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
 import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveTrail, TRAILS, dailyChallenges, recordDaily } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
+import { isNonDesktopDevice } from './device.js';
 
 const $ = id => document.getElementById(id);
 // Escape text before interpolating into innerHTML templates, so a future
@@ -178,6 +179,7 @@ function startDemoSilent() { try { startDemo(); } catch {} }
 
 // ---------- race setup ----------
 function startRace() {
+  if (isNonDesktopDevice()) return; // desktop-only: phones/tablets can't play at all
   stopDemo();
   const difficulty = pickRandom(Object.keys(BOT_FIELDS)); // random bots every race
   const length = 'medium';                                  // always medium length
@@ -574,29 +576,22 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
-// ---------- phone / tablet prompt: this game needs a physical keyboard ----------
-// Shown only on touch devices with a small/coarse pointer screen, unless the
-// player previously chose "Continue anyway" (remembered in localStorage).
-// Purely advisory — the game still loads behind it and remains playable with
-// an on-screen keyboard; dismissing stores the choice for future visits.
-(function maybeShowMobilePrompt() {
+// ---------- phone / tablet block: this game needs a physical keyboard ----------
+// Phones and tablets are blocked outright — there is no button to continue,
+// no stored bypass, and startRace() refuses to run on them. The overlay is
+// fixed full-screen above everything, so the game behind it can't be used.
+let desktopBlocked = false;
+(function blockNonDesktop() {
   const el = $('mobile-prompt');
   if (!el) return;
-  let dismissed = false;
-  try { dismissed = localStorage.getItem('typeracer.mobilePrompt.dismissed') === '1'; } catch {}
-  if (dismissed) return;
-  const ua = navigator.userAgent || '';
-  const isTouchDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
-    || (navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches);
-  const smallScreen = Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900
-    || window.matchMedia?.('(max-width: 900px)').matches;
-  if (isTouchDevice && smallScreen) el.classList.remove('hidden');
-  $('mobile-prompt-dismiss')?.addEventListener('click', () => {
-    el.classList.add('hidden');
-    try { localStorage.setItem('typeracer.mobilePrompt.dismissed', '1'); } catch {}
-  });
+  desktopBlocked = isNonDesktopDevice();
+  if (desktopBlocked) {
+    el.classList.remove('hidden');
+    document.body.style.overflow = 'hidden'; // lock scroll behind the block
+  }
 })();
 
 buildModels(); buildTrails(); showLifetime(); showDaily();
-// Menu background: live demo race behind the Play button (starts once WebGL is up)
-if (ensureRenderer()) { renderer.resize(); startDemo(); }
+// Menu background: live demo race behind the Play button (starts once WebGL is up).
+// Skipped entirely on phones/tablets — they're blocked, no point rendering behind the wall.
+if (!desktopBlocked && ensureRenderer()) { renderer.resize(); startDemo(); }

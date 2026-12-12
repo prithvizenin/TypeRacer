@@ -46,8 +46,9 @@ offline once loaded.
 
 Optimised to stay smooth on weak hardware: capped pixel ratio, lean shadow
 maps, particle counts that scale down, and DOM updates gated to actual
-changes. Phones/tablets get a friendly "best on desktop" prompt (typing is
-the game, after all).
+changes. Phones/tablets are **blocked outright** with a "desktop only"
+message — typing is the game, so the site can't be played on touch devices
+at all.
 
 ## 🚀 Run locally
 
