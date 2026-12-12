@@ -37,6 +37,18 @@ test('multi-char / modifier input is ignored, not counted', () => {
   assert.equal(snap.index, 0); assert.equal(snap.accuracy, 1);
 });
 
+test('corrected mistake restores accuracy to 1 (car finish glitch regression)', () => {
+  let t = 0; const s = createRaceStats('hello world', () => t);
+  s.typeChar('x'); // wrong first char
+  s.backspace();   // undo it
+  'hello world'.split('').forEach(c => { s.typeChar(c); t += 600; });
+  const snap = s.snapshot(t);
+  assert.equal(snap.accuracy, 1);
+  assert.equal(snap.mistakes, 0);
+  assert.equal(snap.progress, 1);
+  assert.equal(snap.finished, true);
+});
+
 test('backspace does not farm streak (fix does not double-count)', () => {
   const s = createRaceStats('abcdef', () => 0);
   for (let i = 0; i < 5; i++) { s.typeChar('a'); s.backspace(); }

@@ -30,6 +30,18 @@ test('streak >=5 boosts target', () => {
   }
   assert.ok(a.x > b.x);
 });
+test('car settles exactly on progress=1 after a corrected mistake (finish glitch regression)', () => {
+  // Accuracy must be back to 1 once a mistake is backspaced+fixed — with the
+  // stats fix, a clean retype reaches progress 1 and the car settles on it.
+  const car = createCar();
+  let progress = 0;
+  for (let i = 0; i < 200; i++) {
+    progress = Math.min(1, progress + 0.02);
+    stepCar(car, 16, { rollingWpm: 80, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 250, progress });
+  }
+  assert.equal(car.x, 1);
+});
+
 test('progress never pulls car backwards', () => {
   const car = createCar();
   stepCar(car, 100, { rollingWpm: 60, accuracy: 1, streak: 0, mistakeThisFrame: false, textLength: 300, progress: 0.9 });

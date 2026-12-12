@@ -48,7 +48,14 @@ export function createRaceStats(text, now = () => Date.now()) {
   function backspace() {
     if (index === 0) return;
     index--;
-    if (states[index] === 'wrong') { mistakes = Math.max(0, mistakes - 1); streak = 0; }
+    if (states[index] === 'wrong') {
+      mistakes = Math.max(0, mistakes - 1); streak = 0;
+      // Fully undo the keystroke: without this, totalKeys stays inflated,
+      // accuracy is permanently < 1 after any corrected mistake, and the
+      // physics speed penalty (0.4 + 0.6*accuracy) makes the car crawl and
+      // never settle on the finish line even though typing is complete.
+      totalKeys = Math.max(0, totalKeys - 1);
+    }
     else if (states[index] === 'correct') {
       streak = Math.max(0, streak - 1);
       const i = correctTimes.lastIndexOf(correctTimes[correctTimes.length - 1]);
