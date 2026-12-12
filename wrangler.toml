@@ -1,6 +1,11 @@
-name = "type-racer"
+name = "typeracer"
 main = "worker/index.js"
 compatibility_date = "2024-11-01"
+workers_dev = true
+
+# Cloudflare Workers Builds (git-connected): build dist/ before deploy.
+[build]
+command = "npm run build"
 
 # Durable Objects: one per race room + the global matchmaker.
 # This is what lets it scale to thousands of concurrent racers — Cloudflare
@@ -15,8 +20,9 @@ bindings = [
 tag = "v1"
 new_sqlite_classes = ["RoomDO", "MatchmakerDO"]
 
-# Static site (built dist/) served from the same Worker via assets in
-# production, or deploy dist/ to Cloudflare Pages separately. See DEPLOY.md.
-# [assets]
-# directory = "./dist"
-# binding = "ASSETS"
+# Static site (built dist/) served from this same Worker on workers.dev,
+# so the game and the multiplayer WebSocket share one origin. See DEPLOY.md.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
