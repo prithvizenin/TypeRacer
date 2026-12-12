@@ -4,7 +4,7 @@ import { createRaceStats } from '../src/stats.js';
 
 test('correct typing advances, wpm and accuracy', () => {
   let t = 0; const s = createRaceStats('hello world', () => t);
-  'hello world'.split('').forEach(c => s.typeChar(c));
+  'hello world'.split('').forEach(c => { s.typeChar(c); t += 600; }); // starts 0, finishes 6000
   const snap = s.snapshot(6000); // 6s, 11 chars => 2.2 words => 22 wpm
   assert.equal(snap.progress, 1); assert.equal(snap.accuracy, 1);
   assert.ok(Math.abs(snap.wpm - 22) < 1e-9); assert.equal(snap.finished, true);
