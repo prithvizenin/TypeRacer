@@ -17,15 +17,31 @@ let renderer = null;
 
 // ---------- lobby: car model picker ----------
 function modelSVG(m) {
-  // side-silhouette preview matching the 3D model's proportions roughly
-  const tall = m.kind === 'muscle' ? 1.15 : m.kind === 'roadster' ? 0.62 : m.kind === 'sport' ? 0.92 : 1;
-  const cabinY = 3.2 + (1 - tall) * 2;
-  return `<svg viewBox="0 0 60 26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
-    + `<path d="M3 18 L8 11 L20 9.5 L27 ${cabinY.toFixed(1)} L38 ${cabinY.toFixed(1)} L44 9.5 L54 12 L57 17 L57 20 L3 20 Z" fill="${m.color}"/>`
-    + `<path d="M28 ${cabinY.toFixed(1)} L37 ${cabinY.toFixed(1)} L41 9.8 L28 9.8 Z" fill="#10151c"/>`
-    + `<rect x="52" y="7" width="6" height="2.2" rx="1" fill="${m.accent}"/>`
-    + `<circle cx="15" cy="20.5" r="3.4" fill="#0b0b0d"/><circle cx="15" cy="20.5" r="1.5" fill="#c9d2dc"/>`
-    + `<circle cx="45" cy="20.5" r="3.4" fill="#0b0b0d"/><circle cx="45" cy="20.5" r="1.5" fill="#c9d2dc"/></svg>`;
+  // Distinct side silhouettes per model, mirroring the 3D shapes:
+  // gt = fastback coupe, muscle = boxy + scoop, sport = low wedge + wing, roadster = open-top.
+  const glass = '#10151c', tyre = '#0b0b0d', hub = '#c9d2dc';
+  const wheels = `<circle cx="15" cy="20.5" r="3.4" fill="${tyre}"/><circle cx="15" cy="20.5" r="1.5" fill="${hub}"/><circle cx="45" cy="20.5" r="3.4" fill="${tyre}"/><circle cx="45" cy="20.5" r="1.5" fill="${hub}"/>`;
+  let body;
+  if (m.kind === 'muscle') {
+    body = `<path d="M3 19 L4 10 L14 9 L20 3.6 L40 3.6 L45 9 L56 10 L57 19 L57 20.5 L3 20.5 Z" fill="${m.color}"/>`
+      + `<path d="M21.5 4.6 L39 4.6 L43.5 9 L21.5 9 Z" fill="${glass}"/>`
+      + `<rect x="24" y="6.4" width="9" height="2.6" rx="0.6" fill="${glass}"/>` // shaker scoop
+      + `<rect x="52" y="7.6" width="5" height="1.8" rx="0.8" fill="${m.accent}"/>`;
+  } else if (m.kind === 'sport') {
+    body = `<path d="M2 19 L10 12.5 L24 10.5 L30 5.8 L38 6.2 L46 10 L56 12.5 L58 19 L58 20.5 L2 20.5 Z" fill="${m.color}"/>`
+      + `<path d="M29.5 7 L37 7.4 L43 10.4 L29.5 10.4 Z" fill="${glass}"/>`
+      + `<rect x="1" y="9.5" width="7" height="2" rx="0.8" fill="${m.accent}"/>` // tall rear wing (front of profile)
+      + `<rect x="3.5" y="11.2" width="2" height="3.4" fill="${glass}"/>`;
+  } else if (m.kind === 'roadster') {
+    body = `<path d="M3 19 L6 13.5 L16 11.5 L22 9.8 L40 10.5 L50 12.5 L57 16 L57 20.5 L3 20.5 Z" fill="${m.color}"/>`
+      + `<path d="M24 10.6 L30 8.2 L33.5 10.2 L33.5 11.2 L24 11.4 Z" fill="${glass}"/>` // raked windscreen
+      + `<path d="M36 10.4 Q39 8.6 42 10.2 L45 10.6 L36 11.2 Z" fill="${glass}"/>`; // seatbacks
+  } else { // gt fastback
+    body = `<path d="M3 18 L8 11 L22 9.4 L29 4.2 L40 4.6 L48 9.6 L55 11.5 L57 17 L57 20.5 L3 20.5 Z" fill="${m.color}"/>`
+      + `<path d="M30 5.4 L39.5 5.8 L45.5 9.6 L30 9.6 Z" fill="${glass}"/>`
+      + `<rect x="51" y="8.6" width="6" height="2" rx="1" fill="${m.accent}"/>`; // ducktail
+  }
+  return `<svg viewBox="0 0 60 26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}${wheels}</svg>`;
 }
 function buildModels() {
   const wrap = $('model-picker'); if (!wrap) return; wrap.innerHTML = '';

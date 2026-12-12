@@ -14,25 +14,66 @@ export const CAR_MODELS = [
   { id: 'tempest', name: 'Tempest S',   color: '#e3b341', accent: '#ff7b3d', kind: 'roadster' },
 ];
 
+// Per-kind silhouette builders: each model gets its own body plan, cabin
+// shape, stance and signature aero — readably different from the chase cam.
 function applyModel(m, parts) {
-  const { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass } = parts;
+  const { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass, mirrors } = parts;
+  const box = (w, h, d, mat, x, y, z, rx = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z); if (rx) mesh.rotation.x = rx;
+    mesh.castShadow = true; g.add(mesh); return mesh;
+  };
+
   if (m.kind === 'gt') {
-    body.scale.set(1, 1, 1); cabin.position.set(0, 1.02, -0.35); cabin.scale.set(1, 1, 1);
-    roof.position.set(0, 1.3, -0.5); spoiler.position.set(0, 1.12, -2.35); spoiler.scale.set(1, 1, 1);
+    // Falcon GT — classic fastback coupe: long hood, peaked roof, ducktail
+    body.scale.set(1, 1, 1);
+    cabin.position.set(0, 1.04, -0.55); cabin.scale.set(0.98, 1.05, 1.15);
+    cabin.rotation.x = 0.12; // sloped fastback rear screen
+    roof.position.set(0, 1.33, -0.62); roof.scale.set(1, 1, 0.9);
+    spoiler.visible = false; // ducktail instead of a wing
+    box(1.7, 0.14, 0.7, paint, 0, 0.78, -2.15, 0.22); // integrated ducktail lip
+    stripe.scale.set(1, 1, 0.92);
   } else if (m.kind === 'muscle') {
-    body.scale.set(1.06, 1.18, 1.02); cabin.scale.set(1, 1.15, 1.15); cabin.position.set(0, 1.06, -0.5);
-    roof.position.set(0, 1.38, -0.65); spoiler.position.set(0, 1.1, -2.4); spoiler.scale.set(1, 0.8, 1.2);
+    // Viper X — boxy muscle car: wide, tall, flat deck, shaker scoop, tiny lip
+    body.scale.set(1.12, 1.22, 1.0); body.position.y = 0.6;
+    cabin.scale.set(1.06, 1.3, 0.95); cabin.position.set(0, 1.12, -0.35);
+    roof.position.set(0, 1.46, -0.45); roof.scale.set(1.05, 1.25, 0.95);
+    spoiler.position.set(0, 1.04, -2.35); spoiler.scale.set(1.05, 0.7, 0.55); // stubby lip
+    box(0.62, 0.3, 1.1, darkGlass, 0, 1.02, 0.9); // hood scoop / shaker
+    box(0.8, 0.1, 0.5, paint, 0, 1.2, 1.35); // scoop opening rim
+    for (const sx of [-1.08, 1.08]) box(0.16, 0.5, 2.2, chrome2(paint), sx, 0.72, -0.4); // side pipes (dark chrome)
+    stripe.scale.set(1.5, 1, 1.0); stripe.position.y = 0.99;
   } else if (m.kind === 'sport') {
-    body.scale.set(0.96, 0.92, 1.04); cabin.scale.set(0.94, 0.92, 1.25); cabin.position.set(0, 0.98, -0.15);
-    roof.position.set(0, 1.22, -0.3); spoiler.position.set(0, 1.28, -2.42); spoiler.scale.set(1.08, 1.5, 1.1);
+    // Comet R — low wedge supercar: slammed, cab-forward, huge wing, fins
+    body.scale.set(0.95, 0.78, 1.08); body.position.y = 0.48;
+    cabin.scale.set(0.88, 0.8, 1.3); cabin.position.set(0, 0.92, 0.25); // pushed forward
+    roof.position.set(0, 1.14, 0.1); roof.scale.set(0.95, 0.9, 1.1);
+    spoiler.position.set(0, 1.42, -2.5); spoiler.scale.set(1.15, 2.2, 1.25); // tall wing plane
+    for (const sx of [-0.85, 0.85]) box(0.08, 0.55, 0.4, darkGlass, sx, 1.18, -2.45); // wing endplates/struts
+    for (const sx of [-0.55, 0.55]) box(0.12, 0.34, 1.6, paint, sx, 0.86, -1.1); // dorsal fins to the wing
+    box(1.7, 0.1, 1.3, darkGlass, 0, 0.22, 2.6); // big front splitter blade
+    stripe.scale.set(0.7, 1, 1.1); stripe.position.y = 0.72;
   } else if (m.kind === 'roadster') {
-    body.scale.set(0.97, 1.02, 0.96); cabin.scale.set(1.02, 0.62, 1.35); cabin.position.set(0, 0.94, -0.55);
-    roof.position.set(0, 1.12, -0.7); spoiler.position.set(0, 1.06, -2.3); spoiler.scale.set(0.92, 0.6, 0.9);
-    // open cockpit rim behind the seats
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 0.5), paint);
-    rim.position.set(0, 1.0, -1.35); g.add(rim);
+    // Tempest S — open roadster: no roof, low windscreen, cockpit humps
+    body.scale.set(0.98, 1.04, 0.97);
+    cabin.visible = false; roof.visible = false; // genuinely open-top
+    spoiler.visible = false;
+    box(1.5, 0.5, 0.55, darkGlass, 0, 0.92, 0.62, -0.35); // raked windscreen frame
+    box(1.34, 0.4, 0.08, darkGlass, 0, 1.02, 0.8, -0.35); // glass
+    for (const sx of [-0.45, 0.45]) {
+      const hump = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 1.3, 12, 1, false, 0, Math.PI), paint);
+      hump.rotation.set(Math.PI / 2, 0, 0); hump.rotation.y = -Math.PI / 2;
+      hump.position.set(sx, 0.82, -1.25); hump.castShadow = true; g.add(hump); // twin tonneau humps
+    }
+    box(0.9, 0.16, 0.5, darkGlass, 0, 0.86, -0.55); // cockpit tub opening
+    for (const sx of [-0.35, 0.35]) box(0.5, 0.42, 0.18, darkGlass, sx, 1.0, -1.0); // seat backs
+    // mirrors sit a touch wider/lower on the roadster
+    for (const mir of mirrors) mir.position.set(Math.sign(mir.position.x) * 1.04, 1.08, 0.7);
+    stripe.scale.set(1, 1, 0.9); stripe.position.set(0, 0.86, -0.2);
   }
   stripe.material = accentMat;
+
+  function chrome2() { return darkGlass; }
 }
 
 function makeCar(color, isPlayer, model) {
@@ -61,9 +102,10 @@ function makeCar(color, isPlayer, model) {
   const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.22, 0.45), darkGlass);
   diffuser.position.set(0, 0.3, -2.3); g.add(diffuser);
   // mirrors
+  const mirrors = [];
   for (const sx of [-0.98, 0.98]) {
     const mir = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.08), paint);
-    mir.position.set(sx, 1.12, 0.55); g.add(mir);
+    mir.position.set(sx, 1.12, 0.55); g.add(mir); mirrors.push(mir);
   }
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.5, 2.0), darkGlass);
   cabin.position.set(0, 1.02, -0.35); cabin.castShadow = true; g.add(cabin);
@@ -79,7 +121,7 @@ function makeCar(color, isPlayer, model) {
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 4.42), accentMat);
   stripe.position.set(0, 0.83, 0); g.add(stripe);
 
-  if (model) applyModel(model, { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass });
+  if (model) applyModel(model, { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass, mirrors });
 
   // headlights + taillights (emissive) with additive glow sprites
   const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 2.6 });
