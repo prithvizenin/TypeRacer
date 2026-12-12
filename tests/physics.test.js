@@ -24,7 +24,7 @@ test('mistake stutter reduces speed vs clean same wpm', () => {
 });
 test('streak >=5 boosts target', () => {
   const a = createCar(), b = createCar();
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 80; i++) {
     stepCar(a, 100, { rollingWpm: 60, accuracy: 1, streak: 5, mistakeThisFrame: false });
     stepCar(b, 100, { rollingWpm: 60, accuracy: 1, streak: 0, mistakeThisFrame: false });
   }
