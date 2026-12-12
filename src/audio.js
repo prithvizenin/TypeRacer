@@ -19,20 +19,42 @@ function tone(freq, dur = 0.07, type = 'sine', gain = 0.08, slideTo) {
   o.start(); o.stop(a.currentTime + dur);
 }
 
-// ---- continuous engine hum: pitch follows car speed ----
-let engine = null; // {osc, osc2, gain, filter}
+// ---- continuous engine: layered oscillators + wind noise, follows car speed ----
+let engine = null; // {osc, osc2, osc3, gain, filter, windGain, windFilter}
+function noiseBuffer(a, seconds = 2) {
+  const buf = a.createBuffer(1, a.sampleRate * seconds, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
 function ensureEngine() {
   if (engine || muted) return engine;
   const a = ac(); if (!a) return null;
+  const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420; filter.Q.value = 2;
+  const gain = a.createGain(); gain.gain.value = 0;
+  filter.connect(gain).connect(a.destination);
+
+  // exhaust growl: saw (fundamental) + square (sub-octave)
   const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 55;
   const osc2 = a.createOscillator(); osc2.type = 'square'; osc2.frequency.value = 28;
   const g2 = a.createGain(); g2.gain.value = 0.5;
-  const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420; filter.Q.value = 2;
-  const gain = a.createGain(); gain.gain.value = 0;
   osc.connect(filter); osc2.connect(g2).connect(filter);
-  filter.connect(gain).connect(a.destination);
   osc.start(); osc2.start();
-  engine = { osc, osc2, gain, filter };
+
+  // intake whistle: quiet sine a fifth+octave up, for a turbo/te whine
+  const osc3 = a.createOscillator(); osc3.type = 'sine'; osc3.frequency.value = 165;
+  const g3 = a.createGain(); g3.gain.value = 0.08;
+  osc3.connect(g3).connect(filter);
+  osc3.start();
+
+  // wind/rush noise: looped buffer through bandpass, gain rises with speed
+  const wind = a.createBufferSource(); wind.buffer = noiseBuffer(a, 2); wind.loop = true;
+  const windFilter = a.createBiquadFilter(); windFilter.type = 'bandpass'; windFilter.frequency.value = 700; windFilter.Q.value = 0.6;
+  const windGain = a.createGain(); windGain.gain.value = 0;
+  wind.connect(windFilter).connect(windGain).connect(a.destination);
+  wind.start();
+
+  engine = { osc, osc2, osc3, gain, filter, windGain, windFilter, wind };
   return engine;
 }
 export function engineStart() {
@@ -40,25 +62,31 @@ export function engineStart() {
   const e = ensureEngine(); if (!e) return;
   const a = ac();
   e.gain.gain.cancelScheduledValues(a.currentTime);
-  e.gain.gain.setTargetAtTime(0.055, a.currentTime, 0.15);
+  e.gain.gain.setTargetAtTime(0.06, a.currentTime, 0.15);
   e.filter.frequency.setTargetAtTime(420, a.currentTime, 0.2);
+  e.windGain.gain.setTargetAtTime(0.004, a.currentTime, 0.3);
 }
 export function engineSet(speedNorm, boosting) {
   if (!engine) return;
   const a = ac(); if (!a) return;
   const t = a.currentTime;
-  const base = 55 + Math.max(0, Math.min(1, speedNorm)) * 165 + (boosting ? 45 : 0);
+  const n = Math.max(0, Math.min(1, speedNorm));
+  const base = 55 + n * 175 + (boosting ? 50 : 0);
   engine.osc.frequency.setTargetAtTime(base, t, 0.08);
   engine.osc2.frequency.setTargetAtTime(base / 2, t, 0.08);
-  engine.filter.frequency.setTargetAtTime(420 + speedNorm * 1400 + (boosting ? 500 : 0), t, 0.1);
-  engine.gain.gain.setTargetAtTime(0.045 + speedNorm * 0.035, t, 0.1);
+  engine.osc3.frequency.setTargetAtTime(base * 3, t, 0.1);
+  engine.filter.frequency.setTargetAtTime(420 + n * 1600 + (boosting ? 600 : 0), t, 0.1);
+  engine.gain.gain.setTargetAtTime(0.05 + n * 0.04 + (boosting ? 0.015 : 0), t, 0.1);
+  engine.windGain.gain.setTargetAtTime(0.004 + n * 0.05 + (boosting ? 0.02 : 0), t, 0.15);
+  engine.windFilter.frequency.setTargetAtTime(600 + n * 1800, t, 0.2);
 }
 export function engineStop() {
   if (!engine) return;
   const a = ac(); const e = engine; engine = null;
   if (!a) return;
   e.gain.gain.setTargetAtTime(0, a.currentTime, 0.12);
-  setTimeout(() => { try { e.osc.stop(); e.osc2.stop(); } catch {} }, 500);
+  e.windGain.gain.setTargetAtTime(0, a.currentTime, 0.12);
+  setTimeout(() => { try { e.osc.stop(); e.osc2.stop(); e.osc3.stop(); e.wind.stop(); } catch {} }, 500);
 }
 export function engineRev(intensity = 1) {
   // countdown rev blip: quick pitch sweep up
@@ -95,13 +123,49 @@ function windWhoosh() {
   src.start();
 }
 
+function tireScreech() {
+  // short high bandpass noise burst — the "you hit a mistake" skid
+  if (muted) return;
+  const a = ac(); if (!a) return;
+  const dur = 0.22;
+  const src = a.createBufferSource(); src.buffer = noiseBuffer(a, dur);
+  const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 6;
+  f.frequency.setValueAtTime(2400, a.currentTime);
+  f.frequency.exponentialRampToValueAtTime(1500, a.currentTime + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.07, a.currentTime + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(); src.stop(a.currentTime + dur);
+}
+function backfire() {
+  // turbo backfire pop after a boost whoosh
+  if (muted) return;
+  const a = ac(); if (!a) return;
+  const dur = 0.12;
+  const src = a.createBufferSource(); src.buffer = noiseBuffer(a, dur);
+  const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.16, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(); src.stop(a.currentTime + dur);
+}
+
 export const sfx = {
-  keyOk: () => tone(520 + Math.random() * 180, 0.04, 'square', 0.03),
-  keyBad: () => tone(160, 0.09, 'sawtooth', 0.06, 110),
-  boost: () => { tone(300, 0.16, 'sawtooth', 0.05, 900); windWhoosh(); },
+  keyOk: () => tone(520 + Math.random() * 180, 0.04, 'square', 0.025),
+  keyBad: () => { tone(160, 0.09, 'sawtooth', 0.05, 110); tireScreech(); },
+  boost: () => { tone(300, 0.16, 'sawtooth', 0.05, 1000); windWhoosh(); setTimeout(backfire, 380); },
   count: (n = 3) => { tone(392, 0.12, 'sine', 0.08); engineRev(1); },
-  go: () => { tone(784, 0.25, 'sine', 0.1); engineRev(2); },
-  finish: () => { engineStop(); [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'triangle', 0.08), i * 90)); },
+  go: () => { tone(784, 0.3, 'sine', 0.1); engineRev(2.2); },
+  finish: () => {
+    engineStop();
+    // little victory fanfare: rising arpeggio + final chord swell
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.09), i * 95));
+    setTimeout(() => { tone(1046, 0.5, 'triangle', 0.09); tone(1318, 0.5, 'triangle', 0.07); tone(784, 0.5, 'sine', 0.07); }, 420);
+    setTimeout(backfire, 480);
+  },
 };
 export function isMuted() { return muted; }
 export function setMuted(m) {

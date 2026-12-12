@@ -48,14 +48,32 @@ function makeCar(color, isPlayer) {
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 4.42), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
   stripe.position.set(0, 0.83, 0); g.add(stripe);
 
-  // headlights + taillights (emissive)
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 2.2 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 1.6 });
+  // headlights + taillights (emissive) with additive glow sprites
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 2.6 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 1.8 });
+  function glowSprite(color, scale) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d');
+    const gr = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+    gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, opacity: 0.85,
+    }));
+    spr.scale.set(scale, scale, 1);
+    return spr;
+  }
+  const headGlows = [], tailGlows = [];
   for (const sx of [-0.62, 0.62]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.06), headMat);
     hl.position.set(sx, 0.62, 2.92); g.add(hl);
+    const hg = glowSprite('rgba(255,240,190,0.9)', 1.5);
+    hg.position.set(sx, 0.62, 3.05); g.add(hg); headGlows.push(hg);
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.06), tailMat);
     tl.position.set(sx, 0.66, -2.22); g.add(tl);
+    const tg = glowSprite('rgba(255,60,50,0.85)', 1.1);
+    tg.position.set(sx, 0.66, -2.35); g.add(tg); tailGlows.push(tg);
   }
 
   const wheels = [];
@@ -85,7 +103,7 @@ function makeCar(color, isPlayer) {
   label.position.set(0, 2.5, 0);
   g.add(label);
 
-  return { group: g, wheels, flame, label };
+  return { group: g, wheels, flame, label, tailMat, tailGlows, headGlows };
 }
 
 function makeLabel(colorHex, isPlayer) {
@@ -291,6 +309,30 @@ export function createRenderer(canvas) {
     }
     return g;
   }, 26, 70);
+  // agave/rosette bushes + dry grass tufts for ground texture variety
+  const agaveMat = new THREE.MeshStandardMaterial({ color: 0x5a8a72, roughness: 0.95, flatShading: true });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0xb39b62, roughness: 1, side: THREE.DoubleSide });
+  const bushes = scatter(() => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.3, 5), agaveMat);
+      const a = (i / 7) * Math.PI * 2;
+      leaf.position.set(Math.cos(a) * 0.3, 0.45, Math.sin(a) * 0.3);
+      leaf.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+      g.add(leaf);
+    }
+    return g;
+  }, 40, 60);
+  const tufts = scatter(() => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 5; i++) {
+      const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.7 + Math.random() * 0.4), grassMat);
+      blade.position.set((Math.random() - 0.5) * 0.5, 0.35, (Math.random() - 0.5) * 0.5);
+      blade.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI, (Math.random() - 0.5) * 0.5);
+      g.add(blade);
+    }
+    return g;
+  }, 60, 70);
 
   // start gantry + finish gantry
   function gantry(z, label, color) {
@@ -415,7 +457,7 @@ export function createRenderer(canvas) {
 
     // recycle scenery behind camera to ahead (wrap along z relative to player)
     const wrapZ = TRACK_LEN + 500;
-    for (const o of [...cacti, ...palms]) {
+    for (const o of [...cacti, ...palms, ...bushes, ...tufts]) {
       if (o.position.z > pz + 140) o.position.z -= wrapZ;
     }
 
@@ -465,6 +507,12 @@ export function createRenderer(canvas) {
       for (const w of c.wheels) w.rotation.x = -spin - ((player?.x || 0) * TRACK_LEN / 0.38 % (Math.PI * 2));
       // simpler: accumulate from z distance
       for (const w of c.wheels) w.rotation.x = z / 0.38;
+      // brake lights flare when decelerating / stuttering (negative pitch = diving = braking)
+      const braking = (car.pitch || 0) > 0.03 || (car.stutterMs || 0) > 0;
+      if (c.tailMat) {
+        c.tailMat.emissiveIntensity = braking ? 4.2 : 1.8;
+        for (const tg of c.tailGlows) tg.material.opacity = braking ? 1 : 0.55;
+      }
       // flame
       c.flame.visible = !!car.boosting;
       if (car.boosting) {
