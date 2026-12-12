@@ -25,20 +25,16 @@ export const SENTENCES = [
   "slow is smooth and smooth is fast said the old racing coach",
 ];
 
-const RANGES = { short: [120, 180], medium: [280, 340], long: [480, 560] };
+// Every race text is exactly 4 sentences (length names kept for API compat;
+// medium is the standard race length).
+export const RACE_SENTENCES = 4;
 
 export function pickText(length, rng = Math.random) {
-  const [lo, hi] = RANGES[length] || RANGES.medium;
-  const pool = SENTENCES.map((s, i) => ({ s, k: rng() + i * 1e-9 })).sort((a, b) => a.k - b.k).map(x => x.s);
-  let text = "";
-  let i = 0;
-  while (text.length < lo) {
-    const next = pool[i++ % pool.length];
-    text = text ? text + " " + next : next;
+  const pool = [...SENTENCES];
+  // Fisher-Yates shuffle with the injected rng, then take the first 4.
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  if (text.length > hi) {
-    const sp = text.slice(0, hi).lastIndexOf(" ");
-    if (sp >= lo) text = text.slice(0, sp);
-  }
-  return text.trim();
+  return pool.slice(0, RACE_SENTENCES).join(" ");
 }

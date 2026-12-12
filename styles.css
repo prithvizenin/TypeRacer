@@ -56,7 +56,7 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .minimap::before{content:'';position:absolute;left:34px;right:26px;top:50%;height:2px;transform:translateY(-50%);background:repeating-linear-gradient(90deg,#46536b 0 10px,transparent 10px 18px)}
 .minimap .mm-finish{position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:12px}
 .minimap .mm-dist{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:var(--accent);white-space:nowrap}
-.minimap .mm-car{position:absolute;top:50%;width:22px;height:12px;transform:translate(-50%,-50%);transition:left .12s linear}
+.minimap .mm-car{position:absolute;top:50%;width:22px;height:12px;transform:translate(-50%,-50%);transition:left .12s linear;line-height:0}
 .minimap .mm-car.me{z-index:1}
 .minimap .mm-car svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
 .minimap .mm-car.me svg{filter:drop-shadow(0 0 3px rgba(255,255,255,.9))}

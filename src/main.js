@@ -165,7 +165,7 @@ function buildMinimap() {
     car.className = 'mm-car' + (r.me ? ' me' : '');
     car.dataset.name = r.name;
     car.title = r.name;
-    car.style.top = `calc(50% + ${i * 3 - 4}px)`; // tiny vertical stagger so overlapping cars stay readable
+    // no vertical stagger: every car sits exactly on the track line
     car.style.left = '34px';
     car.innerHTML = miniCarSVG(r.color);
     map.appendChild(car);
