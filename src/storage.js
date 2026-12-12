@@ -42,3 +42,14 @@ export function loadModel(def) { try { return localStorage.getItem(MODEL_KEY) ||
 export function saveModel(m) { try { localStorage.setItem(MODEL_KEY, m); } catch {} }
 export function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } }
 export function saveMuted(m) { try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch {} }
+const TRAIL_KEY = 'typeracer.trail.v1';
+export function loadTrail(def) { try { return localStorage.getItem(TRAIL_KEY) || def; } catch { return def; } }
+export function saveTrail(t) { try { localStorage.setItem(TRAIL_KEY, t); } catch {} }
+// Earnable trails: id, label, points needed to unlock, 3D particle config
+export const TRAILS = [
+  { id: 'none',    name: 'None',        need: 0,     color: '#8b949e', kind: 'none' },
+  { id: 'binary',  name: 'Binary',      need: 0,     color: '#3fb950', kind: 'binary' },
+  { id: 'flames',  name: 'Flames',      need: 500,   color: '#ff7b3d', kind: 'flames' },
+  { id: 'nitro',   name: 'Nitro Glow',  need: 1500,  color: '#58a6ff', kind: 'nitro' },
+  { id: 'rainbow', name: 'Rainbow',     need: 4000,  color: '#bc8cff', kind: 'rainbow' },
+];

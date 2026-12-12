@@ -3,7 +3,7 @@ import { createRaceStats } from './stats.js';
 import { createCar, stepCar, triggerNos } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
-import { loadStats, saveResult, loadModel, saveModel, levelFor } from './storage.js';
+import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveTrail, TRAILS } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -11,6 +11,13 @@ function modelById(id) { return CAR_MODELS.find(m => m.id === id) || CAR_MODELS[
 let playerModel = modelById(loadModel(CAR_MODELS[0].id));
 // your display colour follows your model's paint
 let playerColour = playerModel.color;
+// earnable trail (locked ones need points)
+let playerTrail = (() => {
+  const id = loadTrail('none');
+  const t = TRAILS.find(x => x.id === id) || TRAILS[0];
+  const pts = loadStats().points || 0;
+  return pts >= t.need ? t.id : 'none';
+})();
 
 let race = null, currentRace = null; // {stats, car, bots:[{bot,name,color,state}], text, finishedOrder, startAt, raf, lastTs, mistakeNow, wasBoosting}
 let renderer = null;
@@ -59,6 +66,27 @@ function buildModels() {
     wrap.appendChild(b);
   }
 }
+function buildTrails() {
+  const wrap = $('trail-picker'); if (!wrap) return; wrap.innerHTML = '';
+  const pts = loadStats().points || 0;
+  for (const t of TRAILS) {
+    const locked = pts < t.need;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'trail-card' + (t.id === playerTrail ? ' selected' : '') + (locked ? ' locked' : '');
+    b.style.color = t.color;
+    b.setAttribute('aria-label', locked ? `${t.name} trail, unlocks at ${t.need} points` : `${t.name} trail`);
+    b.innerHTML = `● ${t.name}` + (locked ? `<span class="need">🔒 ${t.need} pts</span>` : '');
+    b.onclick = () => {
+      if (locked) return;
+      playerTrail = t.id; saveTrail(t.id); buildTrails();
+      if (demo && renderer) renderer.draw({ cars: demoCars() });
+    };
+    wrap.appendChild(b);
+  }
+  const note = $('trail-points-note');
+  if (note) note.textContent = `(${pts.toLocaleString()} pts)`;
+}
 function showLifetime() {
   const s = loadStats();
   $('lifetime-stats').textContent = s.races
@@ -80,11 +108,11 @@ function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 // ---------- ambient demo (menu background: nobody types, physics/bots drive) ----------
 let demo = null; // {car, bots, textLen, raf, lastTs}
 function demoCars() {
-  return [{ ...demo.car, color: playerColour, model: playerModel, name: 'You (demo)', isPlayer: true },
+  return [{ ...demo.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You (demo)', isPlayer: true },
     ...demo.bots.map(b => ({
       x: b.state?.progress ?? 0, speed: b.state?.speed ?? 0,
       boosting: b.state?.boosting ?? false, stutterMs: b.state?.stutterMs ?? 0,
-      color: b.color, model: b.model, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+      color: b.color, model: b.model, trail: b.trail, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
     }))];
 }
 function startDemo() {
@@ -94,7 +122,8 @@ function startDemo() {
     car: createCar(), textLen,
     bots: BOT_FIELDS.normal.map((wpm, i) => {
       const model = pickRandom(CAR_MODELS); // bots pick a random model each race/demo
-      return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, wpm, state: null };
+      const trail = pickRandom(TRAILS.filter(t => t.id !== 'none')).id; // bots show random trails
+      return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, trail, wpm, state: null };
     }),
     raf: 0, lastTs: 0,
   };
@@ -148,11 +177,13 @@ function startRace() {
   const car = createCar();
   const bots = BOT_FIELDS[difficulty].map((wpm, i) => {
     const model = pickRandom(CAR_MODELS); // each bot randomly picks a model
-    return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, wpm, state: null, finishAt: null };
+    const trail = pickRandom(TRAILS.filter(t => t.id !== 'none')).id;
+    return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, trail, wpm, state: null, finishAt: null };
   });
   race = { stats, car, bots, text, difficulty, length, finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false };
   currentRace = race;
 
+  buildTrails(); // trail locks may have changed after last race
   $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
   $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
   renderTargetText();
@@ -167,13 +198,13 @@ function startRace() {
 }
 
 function runningCars(botStates) {
-  const me = { ...race.car, color: playerColour, model: playerModel, name: 'You', isPlayer: true };
+  const me = { ...race.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You', isPlayer: true };
   const botCars = race.bots.map((b, i) => ({
     x: (botStates?.[i]?.progress ?? b.state?.progress ?? 0),
     speed: botStates?.[i]?.speed ?? b.state?.speed ?? 0,
     boosting: botStates?.[i]?.boosting ?? b.state?.boosting ?? false,
     stutterMs: botStates?.[i]?.stutterMs ?? b.state?.stutterMs ?? 0,
-    color: b.color, model: b.model, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+    color: b.color, model: b.model, trail: b.trail, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
   }));
   return [me, ...botCars];
 }
@@ -407,6 +438,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
 });
 
-buildModels(); showLifetime();
+buildModels(); buildTrails(); showLifetime();
 // Menu background: live demo race behind the Play button (starts once WebGL is up)
 if (ensureRenderer()) { renderer.resize(); startDemo(); }

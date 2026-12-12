@@ -497,6 +497,53 @@ export function createRenderer(canvas) {
   scene.add(dust);
   let dustCursor = 0;
 
+  // --- car trails: coloured particles streaming behind each car ---
+  const TRAIL_DEFS = {
+    none:     { color: null, size: 0, opacity: 0 },
+    binary:   { color: 0x3fb950, size: 0.5, opacity: 0.85 },
+    flames:   { color: 0xff7b3d, size: 0.85, opacity: 0.9 },
+    rainbow:  { color: 0xbc8cff, size: 0.55, opacity: 0.85, cycle: true },
+    nitro:    { color: 0x58a6ff, size: 0.7, opacity: 0.95 },
+  };
+  const T_COUNT = 900;
+  const tGeo = new THREE.BufferGeometry();
+  const tPos = new Float32Array(T_COUNT * 3);
+  const tCol = new Float32Array(T_COUNT * 3);
+  const tAge = new Float32Array(T_COUNT).fill(99);
+  const tSpeed = new Float32Array(T_COUNT); // world speed of emitter when spawned
+  for (let i = 0; i < T_COUNT; i++) { tPos[i * 3 + 1] = -50; }
+  tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+  tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+  const trailPts = new THREE.Points(tGeo, new THREE.PointsMaterial({
+    size: 0.55, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false,
+  }));
+  trailPts.frustumCulled = false;
+  scene.add(trailPts);
+  let trailCursor = 0;
+  const trailColor = new THREE.Color();
+  function spawnTrail(x, y, z, def, worldSpeed) {
+    if (!def || !def.color) return;
+    const i = trailCursor = (trailCursor + 1) % T_COUNT;
+    tPos[i * 3] = x + (Math.random() - 0.5) * 1.1;
+    tPos[i * 3 + 1] = y + (Math.random() - 0.5) * 0.25;
+    tPos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.4;
+    trailColor.setHex(def.cycle ? [0xff5b5b, 0xffb03a, 0xffe45e, 0x3fb950, 0x58a6ff, 0xbc8cff][Math.floor(Math.random() * 6)] : def.color);
+    tCol[i * 3] = trailColor.r; tCol[i * 3 + 1] = trailColor.g; tCol[i * 3 + 2] = trailColor.b;
+    tAge[i] = 0; tSpeed[i] = worldSpeed;
+  }
+  function updateTrails(dt) {
+    for (let i = 0; i < T_COUNT; i++) {
+      if (tAge[i] < 2) {
+        tAge[i] += dt;
+        tPos[i * 3 + 2] += (tSpeed[i] * 0.9 + 2) * dt; // stream backwards past camera
+        tPos[i * 3 + 1] += dt * 0.8;
+        if (tAge[i] > 1.1) tPos[i * 3 + 1] = -50;
+      }
+    }
+    tGeo.attributes.position.needsUpdate = true;
+    tGeo.attributes.color.needsUpdate = true;
+  }
+
   // --- cars pool (created lazily per lane index, colours set on assign) ---
   const carPools = [];
   function getCar(i, colorHex, name, isPlayer, model) {
@@ -593,8 +640,14 @@ export function createRenderer(canvas) {
         c.tailMat.emissiveIntensity = braking ? 4.2 : 1.8;
         for (const tg of c.tailGlows) tg.material.opacity = braking ? 1 : 0.55;
       }
+      // trail particles behind moving cars
+      const tdef = TRAIL_DEFS[car.trail || 'none'];
+      if (tdef && tdef.color && (car.speed || 0) > 0.004) {
+        const n = car.isPlayer ? 3 : 1;
+        for (let k = 0; k < n; k++) spawnTrail(x, 0.55, z + 2.3, tdef, (car.speed || 0) * TRACK_LEN);
+      }
       // flame
-      c.flame.visible = !!car.boosting;
+      c.flame.visible = !!car.boosting || !!car.nosActive;
       if (car.boosting) {
         const s = 1 + Math.sin(t * 30 + i) * 0.25 + Math.random() * 0.15;
         c.flame.scale.set(s, 1 + Math.random() * 0.5, s);
@@ -650,6 +703,7 @@ export function createRenderer(canvas) {
       dGeo.attributes.position.needsUpdate = true;
       dust.material.opacity = 0.16 + speedNorm * 0.4;
     }
+    updateTrails(0.016);
 
     // speed particles: visible scaled by speed, streaming backwards relative to player
     const pMat = particles.material;

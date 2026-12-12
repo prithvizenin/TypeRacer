@@ -51,6 +51,12 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .model-card.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
 .model-card svg{display:block;width:100%;height:38px}
 .model-card .model-name{display:block;margin-top:4px;font-family:'Orbitron','Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:.4px}
+.trail-picker{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.trail-card{padding:6px 12px;border-radius:999px;background:rgba(13,17,23,.75);border:2px solid var(--line);font-family:'Orbitron','Rajdhani',sans-serif;font-size:12px;font-weight:700}
+.trail-card:hover{border-color:var(--accent)}
+.trail-card.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.trail-card.locked{opacity:.55;cursor:not-allowed}
+.trail-card .need{color:var(--muted);font-size:11px;margin-left:5px}
 .tagline{color:var(--muted);max-width:640px}
 .stats-line{color:var(--muted);margin-top:14px}
 .level-bar{display:flex;align-items:center;gap:10px;max-width:520px;margin:10px auto 0;font-family:'Orbitron','Rajdhani',sans-serif;font-size:13px}
