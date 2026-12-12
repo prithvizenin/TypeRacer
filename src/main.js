@@ -317,6 +317,47 @@ function drawSpeedLinesInner(cv, strength, hot) {
   ctx.globalAlpha = 1;
 }
 
+// ---------- finish confetti ----------
+let confettiRaf = 0;
+function launchConfetti(big) {
+  const cv = $('confetti'); if (!cv) return;
+  try {
+    cv.width = window.innerWidth || 960; cv.height = window.innerHeight || 600;
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    cv.classList.remove('hidden');
+    const colors = ['#58a6ff', '#f778ba', '#e3b341', '#3fb950', '#ff7b72', '#bc8cff'];
+    const N = big ? 220 : 110;
+    const pieces = Array.from({ length: N }, () => ({
+      x: cv.width / 2 + (Math.random() - 0.5) * cv.width * 0.7,
+      y: -20 - Math.random() * cv.height * 0.4,
+      w: 6 + Math.random() * 8, h: 8 + Math.random() * 10,
+      vy: 2 + Math.random() * 4, vx: (Math.random() - 0.5) * 2,
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.2,
+      c: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    const start = performance.now();
+    const tickConf = (now) => {
+      try { tickConfInner(now); } catch { cancelAnimationFrame(confettiRaf); cv.classList.add('hidden'); }
+    };
+    const tickConfInner = (now) => {
+      const t = (now - start) / 1000;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      let alive = false;
+      for (const p of pieces) {
+        p.y += p.vy; p.x += p.vx + Math.sin(t * 2 + p.rot) * 0.6; p.rot += p.vr;
+        if (p.y < cv.height + 30) alive = true;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (alive && t < 4.5) confettiRaf = requestAnimationFrame(tickConf);
+      else { ctx.clearRect(0, 0, cv.width, cv.height); cv.classList.add('hidden'); }
+    };
+    cancelAnimationFrame(confettiRaf);
+    confettiRaf = requestAnimationFrame(tickConf);
+  } catch { cv.classList.add('hidden'); }
+}
+
 // ---------- main loop ----------
 function loop(ts) {
   if (!race || race.over) return;
@@ -418,6 +459,7 @@ function finishRace(snap, botStates) {
     + (snap.wpm >= stats.bestWpm && snap.wpm > 0 ? `<div class="stat"><b>New best!</b><span>${stats.bestWpm} WPM</span></div>` : '');
 
   $('race').classList.add('hidden'); $('results').classList.remove('hidden');
+  launchConfetti(myPlace === 1);
   showLifetime(); showDaily();
 }
 
