@@ -7,37 +7,32 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
-<link rel="stylesheet" href="styles.css?v=2" />
+<link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
+<!-- Full-page 3D stage: demo race plays here behind the menu; becomes the race view in-game -->
+<div class="bg-stage">
+  <canvas id="track"></canvas>
+  <div id="gl-loading" class="veil">Loading 3D…</div>
+  <div id="countdown" class="countdown hidden">3</div>
+  <div id="paused-veil" class="veil hidden">Paused — press Escape or the Pause button to resume</div>
+</div>
 <main id="app">
   <header class="topbar">
     <h1>🏎️ Type Racer</h1>
     <button id="mute-btn" class="ghost" type="button" aria-label="Toggle sound">🔊</button>
   </header>
 
-  <!-- LOBBY -->
-  <section id="lobby" class="panel">
-    <p class="tagline">Type clean and fast to accelerate. Mistakes bog your car down. First to the finish wins.</p>
-    <div class="row">
+  <!-- LOBBY / MENU over the live demo -->
+  <section id="lobby" class="panel menu-panel">
+    <p class="tagline">Type fast, drive faster. Mistakes bog your car down — first to the finish wins. Every race is a surprise: random opponents, random length.</p>
+    <div class="row menu-row">
       <fieldset>
         <legend>Car colour</legend>
         <div id="colour-picker" class="swatches"></div>
       </fieldset>
-      <fieldset>
-        <legend>Difficulty (bots)</legend>
-        <label><input type="radio" name="difficulty" value="easy" /> Easy</label>
-        <label><input type="radio" name="difficulty" value="normal" checked /> Normal</label>
-        <label><input type="radio" name="difficulty" value="hard" /> Hard</label>
-      </fieldset>
-      <fieldset>
-        <legend>Race length</legend>
-        <label><input type="radio" name="length" value="short" /> Short</label>
-        <label><input type="radio" name="length" value="medium" checked /> Medium</label>
-        <label><input type="radio" name="length" value="long" /> Long</label>
-      </fieldset>
     </div>
-    <button id="start-btn" class="primary" type="button">Start race</button>
+    <button id="play-btn" class="primary play-btn" type="button" aria-label="Play">▶&ensp;Play</button>
     <p id="lifetime-stats" class="stats-line"></p>
   </section>
 
@@ -52,18 +47,12 @@
       <button id="quit-btn" class="ghost" type="button">Quit</button>
       <button id="pause-btn" class="ghost" type="button">Pause</button>
     </div>
-    <div class="track-wrap">
-      <canvas id="track"></canvas>
-      <div id="gl-loading" class="veil">Loading 3D…</div>
-      <div id="countdown" class="countdown hidden">3</div>
-      <div id="paused-veil" class="veil hidden">Paused — press Escape or the Pause button to resume</div>
-    </div>
     <p id="target-text" class="target-text" aria-label="Text to type"></p>
     <p class="hint">Start typing when the light turns green. Backspace fixes a mistake.</p>
   </section>
 
   <!-- RESULTS -->
-  <section id="results" class="panel hidden">
+  <section id="results" class="panel menu-panel hidden">
     <h2 id="result-title">Results</h2>
     <ol id="podium"></ol>
     <div id="my-stats" class="stats-grid"></div>
@@ -73,6 +62,6 @@
     </div>
   </section>
 </main>
-<script type="module" src="src/main.js?v=2"></script>
+<script type="module" src="src/main.js?v=3"></script>
 </body>
 </html>

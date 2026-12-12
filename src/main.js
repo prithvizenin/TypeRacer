@@ -30,12 +30,72 @@ function showLifetime() {
     ? `Races: ${s.races} · Wins: ${s.wins} · Best WPM: ${s.bestWpm}`
     : 'No races yet — your stats will show up here.';
 }
-function radio(name) { return document.querySelector(`input[name="${name}"]:checked`)?.value; }
+function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// ---------- ambient demo (menu background: nobody types, physics/bots drive) ----------
+let demo = null; // {car, bots, textLen, raf, lastTs}
+function demoCars() {
+  return [{ ...demo.car, color: playerColour, name: 'You (demo)', isPlayer: true },
+    ...demo.bots.map(b => ({
+      x: b.state?.progress ?? 0, speed: b.state?.speed ?? 0,
+      boosting: b.state?.boosting ?? false, stutterMs: b.state?.stutterMs ?? 0,
+      color: b.color, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+    }))];
+}
+function startDemo() {
+  if (demo || (race && !race.over)) return;
+  const textLen = 240;
+  demo = {
+    car: createCar(), textLen,
+    bots: BOT_FIELDS.normal.map((wpm, i) => ({
+      bot: createBot(wpm), name: BOT_NAMES[i], color: BOT_COLOURS[i], wpm, state: null,
+    })),
+    raf: 0, lastTs: 0,
+  };
+  demo.bots.forEach(b => { b.state = b.bot.update(16, textLen); });
+  const loopDemo = (ts) => {
+    if (!demo) return;
+    const dt = Math.min(100, ts - (demo.lastTs || ts)); demo.lastTs = ts;
+    // steady ~55 WPM "ghost driver"
+    stepCar(demo.car, dt, { rollingWpm: 55, accuracy: 0.97, streak: 8, textLength: textLen, progress: demo.car.x });
+    demo.bots.forEach(b => { b.state = b.bot.update(dt, textLen); });
+    renderer?.draw({ cars: demoCars() });
+    const done = demo.car.x >= 0.995 && demo.bots.every(b => b.state.progress >= 0.995);
+    if (done) { // loop the demo: reset everyone to the start line
+      demo.car = createCar();
+      demo.bots.forEach(b => { b.bot = createBot(b.wpm); b.state = b.bot.update(16, textLen); });
+    }
+    demo.raf = requestAnimationFrame(loopDemo);
+  };
+  renderer?.draw({ cars: demoCars() });
+  demo.raf = requestAnimationFrame(loopDemo);
+}
+function stopDemo() {
+  if (!demo) return;
+  cancelAnimationFrame(demo.raf);
+  demo = null;
+}
+
+// renderer created once (full-page background), reused for demo + races
+function ensureRenderer() {
+  try {
+    if (!renderer) renderer = createRenderer($('track'));
+    $('gl-loading')?.remove();
+    return true;
+  } catch (err) {
+    console.error('3D renderer failed to start:', err);
+    const gl = $('gl-loading');
+    if (gl) gl.textContent = '3D graphics could not start on this device — try a desktop browser with WebGL enabled.';
+    return false;
+  }
+}
+function startDemoSilent() { try { startDemo(); } catch {} }
 
 // ---------- race setup ----------
 function startRace() {
-  const difficulty = radio('difficulty') || 'normal';
-  const length = radio('length') || 'medium';
+  stopDemo();
+  const difficulty = pickRandom(Object.keys(BOT_FIELDS));
+  const length = pickRandom(['short', 'medium', 'long']);
   const text = pickText(length);
   const stats = createRaceStats(text);
   const car = createCar();
@@ -48,15 +108,7 @@ function startRace() {
   $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
   $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
   renderTargetText();
-  try {
-    if (!renderer) renderer = createRenderer($('track'));
-    $('gl-loading')?.remove();
-  } catch (err) {
-    console.error('3D renderer failed to start:', err);
-    const gl = $('gl-loading');
-    if (gl) gl.textContent = '3D graphics could not start on this device — try a desktop browser with WebGL enabled.';
-    return;
-  }
+  if (!ensureRenderer()) return;
   renderer.resize();
   renderer.draw({ cars: runningCars() });
   countdown(() => {
@@ -137,6 +189,7 @@ function finishRace(snap, botStates) {
   race.over = true; cancelAnimationFrame(race.raf);
   engineStop();
   sfx.finish();
+  startDemoSilent(); // background demo resumes behind results
   const entries = [
     { name: 'You', me: true, finishAt: race.car.finishAt ?? null, progress: snap.progress },
     ...race.bots.map((b, i) => ({ name: b.name, me: false, finishAt: b.finishAt, progress: botStates[i].progress })),
@@ -222,12 +275,13 @@ function quitRace() {
   $('countdown').classList.add('hidden'); $('paused-veil').classList.add('hidden');
   $('race').classList.add('hidden'); $('lobby').classList.remove('hidden');
   showLifetime();
+  startDemo();
 }
 
 // ---------- buttons ----------
-$('start-btn').onclick = startRace;
+$('play-btn').onclick = startRace;
 $('again-btn').onclick = startRace;
-$('change-btn').onclick = () => { $('results').classList.add('hidden'); $('lobby').classList.remove('hidden'); showLifetime(); };
+$('change-btn').onclick = () => { stopDemo(); $('results').classList.add('hidden'); $('lobby').classList.remove('hidden'); showLifetime(); startDemo(); };
 $('quit-btn').onclick = quitRace;
 $('pause-btn').onclick = togglePause;
 $('mute-btn').onclick = () => { setMuted(!isMuted()); $('mute-btn').textContent = isMuted() ? '🔇' : '🔊'; };
@@ -240,3 +294,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 buildColours(); showLifetime();
+// Menu background: live demo race behind the Play button (starts once WebGL is up)
+if (ensureRenderer()) { renderer.resize(); startDemo(); }
