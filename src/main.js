@@ -114,11 +114,11 @@ function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 // ---------- ambient demo (menu background: nobody types, physics/bots drive) ----------
 let demo = null; // {car, bots, textLen, raf, lastTs}
 function demoCars() {
-  return [{ ...demo.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You (demo)', isPlayer: true },
+  return [{ ...demo.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You', wpm: 55, isPlayer: true },
     ...demo.bots.map(b => ({
       x: b.state?.progress ?? 0, speed: b.state?.speed ?? 0,
       boosting: b.state?.boosting ?? false, stutterMs: b.state?.stutterMs ?? 0,
-      color: b.color, model: b.model, trail: b.trail, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+      color: b.color, model: b.model, trail: b.trail, name: b.name, wpm: b.wpm, isPlayer: false,
     }))];
 }
 function startDemo() {
@@ -214,13 +214,14 @@ function startRace() {
 }
 
 function runningCars(botStates) {
-  const me = { ...race.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You', isPlayer: true };
+  const snap = race.stats.snapshot();
+  const me = { ...race.car, color: playerColour, model: playerModel, trail: playerTrail, name: 'You', wpm: Math.round(snap.wpm), isPlayer: true };
   const botCars = race.bots.map((b, i) => ({
     x: (botStates?.[i]?.progress ?? b.state?.progress ?? 0),
     speed: botStates?.[i]?.speed ?? b.state?.speed ?? 0,
     boosting: botStates?.[i]?.boosting ?? b.state?.boosting ?? false,
     stutterMs: botStates?.[i]?.stutterMs ?? b.state?.stutterMs ?? 0,
-    color: b.color, model: b.model, trail: b.trail, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+    color: b.color, model: b.model, trail: b.trail, name: b.name, wpm: b.wpm, isPlayer: false,
   }));
   return [me, ...botCars];
 }
@@ -283,6 +284,39 @@ function updateMinimap(snap, botStates) {
   }
 }
 
+// ---------- speed lines overlay (radial streaks, scaled by speed) ----------
+let slCtx = null, slStreaks = [];
+function drawSpeedLines(strength, hot) {
+  const cv = $('speedlines'); if (!cv) return;
+  try { drawSpeedLinesInner(cv, strength, hot); } catch { cv.classList.add('hidden'); }
+}
+function drawSpeedLinesInner(cv, strength, hot) {
+  const show = strength > 0.35 || hot;
+  if (!show) { cv.classList.add('hidden'); return; }
+  if (cv.width !== cv.clientWidth || cv.height !== cv.clientHeight) {
+    cv.width = cv.clientWidth || window.innerWidth || 960; cv.height = cv.clientHeight || window.innerHeight || 600;
+    slCtx = cv.getContext('2d');
+    slStreaks = Array.from({ length: 36 }, () => ({ a: Math.random() * Math.PI * 2, r0: 0.35 + Math.random() * 0.3, len: 0.15 + Math.random() * 0.25, sp: 0.6 + Math.random() * 1.4 }));
+  }
+  cv.classList.remove('hidden');
+  const ctx = slCtx, W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, maxR = Math.hypot(W, H) / 2;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = hot ? 'rgba(140,200,255,0.5)' : 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 2;
+  const alpha = Math.max(0, Math.min(1, (strength - 0.3) * 1.6)) * (hot ? 1.4 : 1);
+  ctx.globalAlpha = alpha;
+  for (const s of slStreaks) {
+    s.r0 += s.sp * 0.016 * (0.5 + strength);
+    if (s.r0 > 1.25) { s.r0 = 0.3 + Math.random() * 0.2; s.a = Math.random() * Math.PI * 2; }
+    const r1 = s.r0 * maxR, r2 = (s.r0 + s.len * (0.4 + strength)) * maxR;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(s.a) * r1, cy + Math.sin(s.a) * r1);
+    ctx.lineTo(cx + Math.cos(s.a) * r2, cy + Math.sin(s.a) * r2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
 // ---------- main loop ----------
 function loop(ts) {
   if (!race || race.over) return;
@@ -300,6 +334,8 @@ function loop(ts) {
   race.wasBoosting = race.car.boosting;
   // engine pitch follows speed (fraction -> 0..1 against a fast reference)
   engineSet(Math.min(1, race.car.speed * race.text.length / 9), race.car.boosting);
+  $('nos-glow')?.classList.toggle('on', !!race.car.nosActive);
+  drawSpeedLines(Math.min(1, race.car.speed * race.text.length / 9), race.car.boosting || race.car.nosActive);
   if (race.paused) engineSet(0, false);
 
   const botStates = race.bots.map(b => {
@@ -448,6 +484,7 @@ function quitRace() {
   if (race) { race.over = true; cancelAnimationFrame(race.raf); }
   race = null; currentRace = null;
   $('countdown').classList.add('hidden'); $('paused-veil').classList.add('hidden');
+  $('nos-glow')?.classList.remove('on'); $('speedlines')?.classList.add('hidden');
   $('race').classList.add('hidden'); $('lobby').classList.remove('hidden');
   showLifetime();
   startDemo();

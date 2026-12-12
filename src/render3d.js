@@ -182,26 +182,32 @@ function makeCar(color, isPlayer, model) {
 }
 
 function makeLabel(colorHex, isPlayer) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const x = c.getContext('2d');
-  x.fillStyle = 'rgba(0,0,0,0.55)';
-  x.beginPath(); x.roundRect(28, 8, 200, 48, 14); x.fill();
-  x.fillStyle = colorHex; x.beginPath(); x.arc(52, 32, 11, 0, Math.PI * 2); x.fill();
-  x.font = '700 26px system-ui, sans-serif'; x.fillStyle = '#fff'; x.textBaseline = 'middle';
-  x.fillText(isPlayer ? 'YOU' : '', 72, 34);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
   const tex = new THREE.CanvasTexture(c);
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  spr.scale.set(3.2, 0.8, 1);
-  spr.userData.setText = (t) => {
+  spr.scale.set(3.4, 1.28, 1);
+  function drawLabel(name, wpm, place) {
     const ctx2 = c.getContext('2d');
-    ctx2.clearRect(0, 0, 256, 64);
-    ctx2.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx2.beginPath(); ctx2.roundRect(8, 8, 240, 48, 14); ctx2.fill();
-    ctx2.fillStyle = colorHex; ctx2.beginPath(); ctx2.arc(34, 32, 11, 0, Math.PI * 2); ctx2.fill();
-    ctx2.font = '700 24px system-ui, sans-serif'; ctx2.fillStyle = '#fff'; ctx2.textBaseline = 'middle';
-    ctx2.fillText(t.slice(0, 16), 56, 34);
+    ctx2.clearRect(0, 0, 256, 96);
+    ctx2.fillStyle = 'rgba(8,12,20,0.62)';
+    ctx2.beginPath(); ctx2.roundRect(6, 4, 244, 88, 16); ctx2.fill();
+    ctx2.strokeStyle = 'rgba(255,255,255,0.25)'; ctx2.lineWidth = 2;
+    ctx2.beginPath(); ctx2.roundRect(6, 4, 244, 88, 16); ctx2.stroke();
+    // colour dot + name
+    ctx2.fillStyle = isPlayer ? '#e3b341' : colorHex; ctx2.beginPath(); ctx2.arc(30, 32, 10, 0, Math.PI * 2); ctx2.fill();
+    ctx2.fillStyle = '#10151c'; ctx2.font = '900 13px system-ui'; ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+    ctx2.fillText(place || '', 30, 33);
+    ctx2.textAlign = 'left'; ctx2.fillStyle = isPlayer ? '#ffd95e' : '#fff';
+    ctx2.font = '800 25px Orbitron, system-ui, sans-serif';
+    ctx2.fillText((name || '').slice(0, 14), 50, 33);
+    // live WPM line
+    ctx2.fillStyle = '#58a6ff'; ctx2.font = '700 21px Orbitron, system-ui, sans-serif';
+    ctx2.fillText(typeof wpm === 'number' ? `${Math.round(wpm)} WPM` : '', 50, 68);
     tex.needsUpdate = true;
-  };
+  }
+  drawLabel(isPlayer ? 'YOU' : '', 0, '');
+  spr.userData.setLabel = drawLabel;
+  spr.userData.setText = (t, wpm) => drawLabel(t, wpm, spr.userData._place || '');
   return spr;
 }
 
@@ -560,7 +566,7 @@ export function createRenderer(canvas) {
       c._paintHex = want;
       c.group.traverse(o => { if (o.isMesh && o.material && o.material.metalness === 0.65) o.material.color.setHex(want); });
     }
-    if (c._labelName !== name) { c._labelName = name; c.label.userData.setText(name); }
+    if (c._labelName !== name) { c._labelName = name; c.label.userData.setText(name, 0); }
     if (c.group.parent !== scene) scene.add(c.group);
     return c;
   }
@@ -654,10 +660,19 @@ export function createRenderer(canvas) {
       }
       namesKey += (car.name || '') + '|';
     });
-    if (namesKey !== lastNames) {
-      lastNames = namesKey;
-      cars.forEach((car, i) => { const c = carPools[i]; if (c) c.label.userData.setText(car.name || ''); });
+    // nameplates: name + live WPM + current place — refreshed ~4x/sec
+    if (t - (updateNameplates._last || 0) > 0.25) {
+      updateNameplates._last = t;
+      const ranked = cars.map((car, i) => ({ car, i })).sort((a, b) => (b.car.x || 0) - (a.car.x || 0));
+      ranked.forEach(({ car, i }, rank) => {
+        const c = carPools[i]; if (!c) return;
+        const place = String(rank + 1);
+        const wpm = typeof car.wpm === 'number' ? car.wpm : null;
+        c.label.userData._place = place;
+        c.label.userData.setLabel(car.name || '', wpm, place);
+      });
     }
+    function updateNameplates() {}
 
     // --- chase camera: trails behind & above, gains height/distance with speed ---
     const px = LANES_X[0] ?? 0;
@@ -667,7 +682,8 @@ export function createRenderer(canvas) {
     smoothed.camX += (targetPos.x - smoothed.camX) * 0.055;  // gentle lag = weighty follow
     smoothed.camY += (targetPos.y - smoothed.camY) * 0.05;
     smoothed.camZ += (targetPos.z - smoothed.camZ) * 0.09;
-    const targetFov = 62 + speedNorm * 10 + (player?.boosting ? 6 : 0);
+    const nosKick = player?.nosActive ? 14 : 0; // FOV kick when NOS fires
+    const targetFov = 62 + speedNorm * 10 + (player?.boosting ? 6 : 0) + nosKick;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * 0.05;
       camera.updateProjectionMatrix();

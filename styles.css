@@ -30,6 +30,9 @@ body:has(#race:not(.hidden)) #app{pointer-events:none}
 body:has(#race:not(.hidden)) .hud,body:has(#race:not(.hidden)) .target-text{pointer-events:auto}
 body:has(#race:not(.hidden)) .topbar{opacity:.55}
 .hidden{display:none!important}
+.nos-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(88,166,255,.55) 100%);opacity:0;transition:opacity .12s}
+.nos-glow.on{opacity:1}
+.speedlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .bg-stage{position:fixed;inset:0;z-index:0}
 .bg-stage canvas{display:block;width:100%;height:100%}
 #app{position:relative;z-index:1}
