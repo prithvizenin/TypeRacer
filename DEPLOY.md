@@ -1,6 +1,6 @@
 # Deployment — Type Racer
 
-Single-player game hosted on **Cloudflare Pages**: `https://typeracer.pages.dev`.
+Single-player game hosted on **Cloudflare Pages**: `https://typeracer-6z5.pages.dev`.
 No server logic, no database — bots run in the browser and scores live in
 each player's `localStorage`.
 
@@ -28,7 +28,7 @@ Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** tab �
 | Root directory         | `/` (blank)    |
 
 Click **Save and Deploy**. The site goes live at
-**https://typeracer.pages.dev**.
+**https://typeracer-6z5.pages.dev**.
 
 Notes:
 - The GitHub App installation must include this repo — if the build log says

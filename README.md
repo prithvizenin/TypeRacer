@@ -8,7 +8,7 @@
 A single-player 3D typing race game — your keyboard skills drive the car.</p>
 
 <p align="center">
-  <a href="https://typeracer.pages.dev"><b>▶ Play now at typeracer.pages.dev</b></a>
+  <a href="https://typeracer-6z5.pages.dev"><b>▶ Play now at typeracer-6z5.pages.dev</b></a>
 </p>
 
 ---
