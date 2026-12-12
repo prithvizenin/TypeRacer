@@ -173,7 +173,7 @@ function renderTargetText() {
       const st = race.stats.charState(i);
       const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
       const cur = i === snap.index ? ' current' : '';
-      html += `<span class="ch chsp ${cls}${cur}">&nbsp;</span>`;
+      html += `<span class="ch chsp ${cls}${cur}"> </span>`;
       i++;
       continue;
     }

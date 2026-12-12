@@ -30,9 +30,10 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 #track{display:block;width:100%;height:380px}
 .countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:88px;font-weight:900;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.7);pointer-events:none}
 .veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.72);font-size:20px;font-weight:700}
-.target-text{font:600 22px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-height:96px;overflow-wrap:normal;word-break:normal}
-.target-text .word{white-space:nowrap}
-.target-text .chsp{white-space:normal}
+.target-text{font:600 22px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-height:96px;overflow-wrap:normal;word-break:normal;white-space:normal;max-width:100%}
+.target-text .word{display:inline-block;white-space:nowrap;max-width:100%}
+.target-text .chsp{white-space:pre-wrap}
+.target-text .ch{display:inline}
 .target-text .ch{color:var(--muted)}
 .target-text .ch.correct{color:var(--good)}
 .target-text .ch.wrong{color:var(--bad);background:rgba(248,81,73,.18);border-radius:3px}
