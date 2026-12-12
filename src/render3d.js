@@ -166,6 +166,23 @@ function makeCar(color, isPlayer, model) {
     g.add(w); wheels.push(w);
   }
 
+  // neon underglow: soft additive plane under the car, paint-tinted;
+  // brightens when boosting/NOS (driven in draw loop via underglowMat)
+  const underglowMat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const underglow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 5.2), underglowMat);
+  underglow.rotation.x = -Math.PI / 2; underglow.position.y = 0.06;
+  g.add(underglow);
+  // chrome roof rail highlight — catches light as it crests
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.05, 0.14), chrome);
+  roofTrim.position.set(0, 1.38, 0.35); g.add(roofTrim);
+  // exhaust glow dot
+  const exhaustGlow = new THREE.Mesh(new THREE.CircleGeometry(0.09, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffa04d }));
+  exhaustGlow.position.set(0.45, 0.42, -2.54); exhaustGlow.rotation.y = Math.PI;
+  g.add(exhaustGlow);
+
   // turbo flame (cone, emissive, scaled when boosting)
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.85 });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 2.2, 12), flameMat);
@@ -178,7 +195,7 @@ function makeCar(color, isPlayer, model) {
   label.position.set(0, 2.5, 0);
   g.add(label);
 
-  return { group: g, wheels, flame, label, tailMat, tailGlows, headGlows };
+  return { group: g, wheels, flame, label, tailMat, tailGlows, headGlows, underglowMat };
 }
 
 function makeLabel(colorHex, isPlayer) {
@@ -565,6 +582,7 @@ export function createRenderer(canvas) {
     if (c._paintHex !== want) {
       c._paintHex = want;
       c.group.traverse(o => { if (o.isMesh && o.material && o.material.metalness === 0.65) o.material.color.setHex(want); });
+      if (c.underglowMat) c.underglowMat.color.setHex(want);
     }
     if (c._labelName !== name) { c._labelName = name; c.label.userData.setText(name, 0); }
     if (c.group.parent !== scene) scene.add(c.group);
@@ -651,6 +669,10 @@ export function createRenderer(canvas) {
       if (tdef && tdef.color && (car.speed || 0) > 0.004) {
         const n = car.isPlayer ? 3 : 1;
         for (let k = 0; k < n; k++) spawnTrail(x, 0.55, z + 2.3, tdef, (car.speed || 0) * TRACK_LEN);
+      }
+      // underglow intensity: idle glow, brighter when boosting, max on NOS
+      if (c.underglowMat) {
+        c.underglowMat.opacity = car.nosActive ? 0.95 : car.boosting ? 0.7 : 0.35 + Math.min(0.3, (car.speed || 0) * 4);
       }
       // flame
       c.flame.visible = !!car.boosting || !!car.nosActive;
