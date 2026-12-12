@@ -1,14 +1,5 @@
+# Cloudflare Pages project ("typeracer") — dashboard settings in DEPLOY.md.
+# This file exists so `npx wrangler pages deploy dist` also works locally.
 name = "typeracer"
 compatibility_date = "2024-11-01"
-workers_dev = true
-
-# Cloudflare Workers Builds (git-connected): build dist/ before deploy.
-[build]
-command = "npm run build"
-
-# Single-player game: the Worker serves the built static site (dist/) on
-# workers.dev. No server logic, no database — bots run in the browser and
-# scores live in each player's localStorage. See DEPLOY.md.
-[assets]
-directory = "./dist"
-not_found_handling = "single-page-application"
+pages_build_output_dir = "./dist"
