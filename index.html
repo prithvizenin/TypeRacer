@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=12" />
+<link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
 <!-- Full-page 3D stage: demo race plays here behind the menu; becomes the race view in-game -->
@@ -29,6 +29,15 @@
   <!-- LOBBY / MENU over the live demo -->
   <section id="lobby" class="panel menu-panel">
     <p class="tagline">Type fast, drive faster. Mistakes bog your car down — first to the finish wins. Opponents are a surprise every race; the length is always medium.</p>
+    <div class="howto">
+      <h3>How to play</h3>
+      <ul>
+        <li>🏁 <b>Just type.</b> When the light turns green, type the text exactly as shown — your car only moves when you type correctly. Mistakes slow you down; <b>Backspace</b> fixes them.</li>
+        <li>🔥 <b>Streak turbo:</b> type 5 correct characters in a row to boost.</li>
+        <li>🚀 <b>NOS — press <kbd>Enter</kbd>:</b> you get <b>one NOS per race</b>. Pressing Enter skips the word you're currently on and gives your car a surge — best saved for a long or tricky word. The HUD badge shows <b>NOS READY</b> until you use it, then <b>NOS USED</b>. Skipped words get no WPM credit but still help you race.</li>
+        <li>⏸️ <b>Pause:</b> <kbd>Esc</kbd>. Earn points, levels and titles by racing — finish ahead of 👑 Wampus Rex (he appears sometimes) for a bonus.</li>
+      </ul>
+    </div>
     <div class="row menu-row">
       <fieldset>
         <legend>Choose your car</legend>
@@ -55,7 +64,7 @@
   <section id="race" class="hidden">
     <div id="hud" class="hud">
       <span id="hud-pos-wrap" class="hud-pos">Position <strong id="hud-pos">1st / 4</strong></span>
-      <span id="hud-nos-wrap" class="hud-nos">NOS <strong id="hud-nos">READY</strong></span>
+      <span id="hud-nos-wrap" class="hud-nos" title="NOS: press Enter once per race to skip the current word and surge.">NOS <strong id="hud-nos">READY</strong> <span class="nos-key">↵ Enter</span></span>
       <span>WPM <strong id="hud-wpm">0</strong></span>
       <span>Accuracy <strong id="hud-acc">100%</strong></span>
       <span>Streak <strong id="hud-streak">0</strong></span>
