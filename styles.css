@@ -53,6 +53,10 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .model-card .model-name{display:block;margin-top:4px;font-family:'Orbitron','Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:.4px}
 .tagline{color:var(--muted);max-width:640px}
 .stats-line{color:var(--muted);margin-top:14px}
+.level-bar{display:flex;align-items:center;gap:10px;max-width:520px;margin:10px auto 0;font-family:'Orbitron','Rajdhani',sans-serif;font-size:13px}
+.level-track{flex:1;height:10px;border-radius:5px;background:#0d1117;border:1px solid var(--line);overflow:hidden}
+#level-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--gold));transition:width .4s}
+.titles-line{color:var(--gold);font-family:'Orbitron','Rajdhani',sans-serif;letter-spacing:.4px;margin:6px 0 0;text-align:center}
 .hud{display:flex;gap:18px;align-items:center;background:rgba(10,14,20,.82);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;flex-wrap:wrap}
 #race{display:flex;flex-direction:column;flex:1}
 #race .spacer-fill{flex:1}
@@ -94,6 +98,8 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .stats-grid .stat{background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:110px}
 .stats-grid .stat b{display:block;font-size:22px}
 .stats-grid .stat span{color:var(--muted);font-size:13px}
+.stats-grid .stat.new-title{border-color:var(--gold);background:rgba(227,179,65,.12);min-width:180px}
+.stats-grid .stat.new-title b{color:var(--gold);font-size:16px}
 @media (max-width:640px){
   #track{height:260px}
   .target-text{font-size:18px}

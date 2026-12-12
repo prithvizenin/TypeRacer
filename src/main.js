@@ -3,7 +3,7 @@ import { createRaceStats } from './stats.js';
 import { createCar, stepCar, triggerNos } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
-import { loadStats, saveResult, loadModel, saveModel } from './storage.js';
+import { loadStats, saveResult, loadModel, saveModel, levelFor } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -62,8 +62,18 @@ function buildModels() {
 function showLifetime() {
   const s = loadStats();
   $('lifetime-stats').textContent = s.races
-    ? `Races: ${s.races} · Wins: ${s.wins} · Best WPM: ${s.bestWpm}`
+    ? `Races: ${s.races} · Wins: ${s.wins} · Best WPM: ${s.bestWpm} · ${(s.points || 0).toLocaleString()} pts`
     : 'No races yet — your stats will show up here.';
+  const lv = levelFor(s.points || 0);
+  const bar = $('level-bar');
+  if (bar) {
+    bar.classList.toggle('hidden', !s.races);
+    $('level-label').textContent = `LEVEL ${lv.level}`;
+    $('level-fill').style.width = `${lv.pct}%`;
+    $('level-pts').textContent = `${lv.into} / ${lv.span} pts`;
+  }
+  const tl = $('titles-line');
+  if (tl) tl.textContent = s.titles?.length ? `🏅 ${s.titles.join(' · ')}` : '';
 }
 function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
@@ -297,7 +307,7 @@ function finishRace(snap, botStates) {
     return b.progress - a.progress;
   });
   const myPlace = entries.findIndex(e => e.me) + 1;
-  const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1 });
+  const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, place: myPlace, total: entries.length });
 
   $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1]}`;
   $('podium').innerHTML = entries.map((e, i) =>
@@ -305,8 +315,9 @@ function finishRace(snap, botStates) {
   $('my-stats').innerHTML = [
     [Math.round(snap.wpm), 'WPM'], [`${Math.round(snap.accuracy * 100)}%`, 'Accuracy'],
     [snap.mistakes, 'Mistakes'], [snap.bestStreak, 'Best streak'],
-    [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'],
+    [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'], [`+${stats.lastPoints || 0}`, 'Points earned'],
   ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')
+    + (stats.newTitles?.length ? `<div class="stat new-title"><b>🏅 ${stats.newTitles.join(', ')}</b><span>New title${stats.newTitles.length > 1 ? 's' : ''} earned!</span></div>` : '')
     + (snap.wpm >= stats.bestWpm && snap.wpm > 0 ? `<div class="stat"><b>New best!</b><span>${stats.bestWpm} WPM</span></div>` : '');
 
   $('race').classList.add('hidden'); $('results').classList.remove('hidden');
