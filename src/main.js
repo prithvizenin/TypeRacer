@@ -256,6 +256,17 @@ function loop(ts) {
   }
 
   // HUD + text highlight
+  // Live position: your place out of everyone, ranked by distance covered
+  // (progress; finished bots count as ahead).
+  const progresses = [snap.progress, ...botStates.map(b => b.progress)];
+  const myPlace = 1 + progresses.filter((p, i) => i > 0 && p > snap.progress).length;
+  const ord = ['1st', '2nd', '3rd', '4th', '5th'][myPlace - 1] || `${myPlace}th`;
+  const posEl = $('hud-pos');
+  if (posEl) {
+    posEl.textContent = `${ord} / ${progresses.length}`;
+    posEl.parentElement.classList.toggle('pos-first', myPlace === 1);
+    posEl.parentElement.classList.toggle('pos-last', myPlace === progresses.length && myPlace > 1);
+  }
   $('hud-wpm').textContent = Math.round(snap.wpm);
   $('hud-acc').textContent = `${Math.round(snap.accuracy * 100)}%`;
   $('hud-streak').textContent = snap.streak;

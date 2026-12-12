@@ -54,6 +54,12 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 #race .spacer-fill{flex:1}
 .hud .spacer{flex:1}
 .boost{color:var(--gold);font-weight:800}
+.hud .hud-pos{padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(31,111,235,.14);letter-spacing:.4px}
+.hud .hud-pos strong{font-size:20px;font-style:italic}
+.hud .hud-pos.pos-first{border-color:var(--gold);background:rgba(227,179,65,.16)}
+.hud .hud-pos.pos-first strong{color:var(--gold)}
+.hud .hud-pos.pos-last{border-color:var(--bad);background:rgba(248,81,73,.12)}
+.hud .hud-pos.pos-last strong{color:var(--bad)}
 .track-wrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b1220}
 #track{display:block;width:100%;height:100%}
 .countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:88px;font-weight:900;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.7);pointer-events:none}
