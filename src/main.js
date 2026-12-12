@@ -109,6 +109,7 @@ function startRace() {
   $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
   $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
   renderTargetText();
+  buildMinimap(); updateMinimap(race.stats.snapshot(), null);
   if (!ensureRenderer()) return;
   renderer.resize();
   renderer.draw({ cars: runningCars() });
@@ -140,6 +141,33 @@ function countdown(done) {
     else { el.textContent = 'GO!'; sfx.go(); el.style.color = '#3fb950'; setTimeout(() => { el.classList.add('hidden'); el.style.color = ''; done(); }, 450); }
   };
   tick();
+}
+
+// ---------- minimap / progression map ----------
+function buildMinimap() {
+  const wrap = $('minimap-lanes'); wrap.innerHTML = '';
+  const rows = [
+    { name: 'You', color: playerColour, me: true },
+    ...race.bots.map(b => ({ name: b.name, color: b.color, me: false })),
+  ];
+  for (const r of rows) {
+    const lane = document.createElement('div');
+    lane.className = 'minimap-lane' + (r.me ? ' me' : '');
+    lane.innerHTML = `<span class="mm-label">${r.name}</span><span class="mm-marker" style="background:${r.color};left:34px"></span><span class="minimap-finish">🏁</span>`;
+    lane.dataset.name = r.name;
+    wrap.appendChild(lane);
+  }
+}
+function updateMinimap(snap, botStates) {
+  const lanes = $('minimap-lanes'); if (!lanes) return;
+  const set = (name, prog) => {
+    const lane = lanes.querySelector(`[data-name="${name}"] .mm-marker`);
+    if (lane) lane.style.left = `calc(34px + (100% - 56px) * ${Math.max(0, Math.min(1, prog))})`;
+  };
+  set('You', snap.progress);
+  race.bots.forEach((b, i) => set(b.name, botStates?.[i]?.progress ?? b.state?.progress ?? 0));
+  const remain = Math.max(0, Math.round((1 - snap.progress) * 1000));
+  $('minimap-distance').textContent = snap.progress >= 1 ? '🏁 Finished!' : `${remain} m to finish`;
 }
 
 // ---------- main loop ----------
@@ -177,6 +205,7 @@ function loop(ts) {
   $('hud-streak').textContent = snap.streak;
   $('hud-boost').classList.toggle('hidden', !race.car.boosting);
   renderTargetText();
+  updateMinimap(snap, botStates);
 
   renderer.draw({ cars: runningCars(botStates) });
 
