@@ -5,7 +5,37 @@ const TRACK_LEN = 1000;          // world units for progress 0..1
 const LANES_X = [-6.3, -2.1, 2.1, 6.3];
 const ROAD_W = 17, SEG = 1000;   // road segments for scrolling stripes
 
-function makeCar(color, isPlayer) {
+// The 4 selectable models. Each: base paint colour, accent, and silhouette
+// tweaks applied in makeCar (body/cabin/spoiler proportions + extras).
+export const CAR_MODELS = [
+  { id: 'falcon',  name: 'Falcon GT',   color: '#58a6ff', accent: '#ffffff', kind: 'gt' },
+  { id: 'viper',   name: 'Viper X',     color: '#f778ba', accent: '#ffe45e', kind: 'muscle' },
+  { id: 'comet',   name: 'Comet R',     color: '#3fb950', accent: '#10151c', kind: 'sport' },
+  { id: 'tempest', name: 'Tempest S',   color: '#e3b341', accent: '#ff7b3d', kind: 'roadster' },
+];
+
+function applyModel(m, parts) {
+  const { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass } = parts;
+  if (m.kind === 'gt') {
+    body.scale.set(1, 1, 1); cabin.position.set(0, 1.02, -0.35); cabin.scale.set(1, 1, 1);
+    roof.position.set(0, 1.3, -0.5); spoiler.position.set(0, 1.12, -2.35); spoiler.scale.set(1, 1, 1);
+  } else if (m.kind === 'muscle') {
+    body.scale.set(1.06, 1.18, 1.02); cabin.scale.set(1, 1.15, 1.15); cabin.position.set(0, 1.06, -0.5);
+    roof.position.set(0, 1.38, -0.65); spoiler.position.set(0, 1.1, -2.4); spoiler.scale.set(1, 0.8, 1.2);
+  } else if (m.kind === 'sport') {
+    body.scale.set(0.96, 0.92, 1.04); cabin.scale.set(0.94, 0.92, 1.25); cabin.position.set(0, 0.98, -0.15);
+    roof.position.set(0, 1.22, -0.3); spoiler.position.set(0, 1.28, -2.42); spoiler.scale.set(1.08, 1.5, 1.1);
+  } else if (m.kind === 'roadster') {
+    body.scale.set(0.97, 1.02, 0.96); cabin.scale.set(1.02, 0.62, 1.35); cabin.position.set(0, 0.94, -0.55);
+    roof.position.set(0, 1.12, -0.7); spoiler.position.set(0, 1.06, -2.3); spoiler.scale.set(0.92, 0.6, 0.9);
+    // open cockpit rim behind the seats
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 0.5), paint);
+    rim.position.set(0, 1.0, -1.35); g.add(rim);
+  }
+  stripe.material = accentMat;
+}
+
+function makeCar(color, isPlayer, model) {
   const g = new THREE.Group();
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.65, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12 });
   const darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x10151c, metalness: 0.9, roughness: 0.12 });
@@ -45,8 +75,11 @@ function makeCar(color, isPlayer) {
     const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), darkGlass);
     strut.position.set(sx, 0.92, -2.35); g.add(strut);
   }
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 4.42), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 4.42), accentMat);
   stripe.position.set(0, 0.83, 0); g.add(stripe);
+
+  if (model) applyModel(model, { g, body, cabin, roof, spoiler, stripe, paint, accentMat, darkGlass });
 
   // headlights + taillights (emissive) with additive glow sprites
   const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffedb5, emissiveIntensity: 2.6 });
@@ -424,21 +457,21 @@ export function createRenderer(canvas) {
 
   // --- cars pool (created lazily per lane index, colours set on assign) ---
   const carPools = [];
-  function getCar(i, colorHex, name, isPlayer) {
-    if (!carPools[i]) carPools[i] = makeCar(new THREE.Color(colorHex).getHex(), isPlayer);
-    const c = carPools[i];
-    // recolor body if changed
+  function getCar(i, colorHex, name, isPlayer, model) {
+    const wantModel = model?.id || 'falcon';
     const want = new THREE.Color(colorHex).getHex();
-    c.group.traverse(o => {
-      if (o.isMesh && o.material && o.material.isMeshPhysicalMaterial && o.material.clearcoat !== undefined && o.geometry.type === 'BoxGeometry' && o.scale.x === 1) {
-        // body parts share paint material instances per car — set once below via stored ref
-      }
-    });
+    if (!carPools[i] || carPools[i]._modelId !== wantModel) {
+      // (re)build this pool slot when the assigned model changes
+      if (carPools[i]) scene.remove(carPools[i].group);
+      carPools[i] = makeCar(want, isPlayer, model || CAR_MODELS[0]);
+      carPools[i]._modelId = wantModel;
+    }
+    const c = carPools[i];
     if (c._paintHex !== want) {
       c._paintHex = want;
       c.group.traverse(o => { if (o.isMesh && o.material && o.material.metalness === 0.65) o.material.color.setHex(want); });
-      c.label.userData.setText(name);
     }
+    if (c._labelName !== name) { c._labelName = name; c.label.userData.setText(name); }
     if (c.group.parent !== scene) scene.add(c.group);
     return c;
   }
@@ -498,7 +531,7 @@ export function createRenderer(canvas) {
     // cars
     let namesKey = '';
     cars.forEach((car, i) => {
-      const c = getCar(i, car.color || '#888888', car.name || '', !!car.isPlayer);
+      const c = getCar(i, car.color || '#888888', car.name || '', !!car.isPlayer, car.model || null);
       const z = -(car.x || 0) * TRACK_LEN;
       const x = LANES_X[i] ?? (i - (cars.length - 1) / 2) * 4.2;
       c.group.position.set(x, 0, z + ((car.stutterMs || 0) > 0 ? Math.sin(t * 55) * 0.06 : 0));

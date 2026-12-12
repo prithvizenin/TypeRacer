@@ -1,26 +1,45 @@
 import { pickText } from './texts.js';
 import { createRaceStats } from './stats.js';
 import { createCar, stepCar } from './physics.js';
-import { createBot, BOT_FIELDS, BOT_NAMES, BOT_COLOURS } from './bots.js';
-import { createRenderer } from './render3d.js';
-import { loadStats, saveResult, loadColour, saveColour } from './storage.js';
+import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
+import { createRenderer, CAR_MODELS } from './render3d.js';
+import { loadStats, saveResult, loadModel, saveModel } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
 
 const $ = id => document.getElementById(id);
-const COLOURS = ['#58a6ff', '#f778ba', '#e3b341', '#3fb950', '#ff7b72', '#bc8cff'];
-let playerColour = loadColour(COLOURS[0]);
+function modelById(id) { return CAR_MODELS.find(m => m.id === id) || CAR_MODELS[0]; }
+let playerModel = modelById(loadModel(CAR_MODELS[0].id));
+// your display colour follows your model's paint
+let playerColour = playerModel.color;
 
 let race = null, currentRace = null; // {stats, car, bots:[{bot,name,color,state}], text, finishedOrder, startAt, raf, lastTs, mistakeNow, wasBoosting}
 let renderer = null;
 
-// ---------- lobby ----------
-function buildColours() {
-  const wrap = $('colour-picker'); wrap.innerHTML = '';
-  for (const c of COLOURS) {
+// ---------- lobby: car model picker ----------
+function modelSVG(m) {
+  // side-silhouette preview matching the 3D model's proportions roughly
+  const tall = m.kind === 'muscle' ? 1.15 : m.kind === 'roadster' ? 0.62 : m.kind === 'sport' ? 0.92 : 1;
+  const cabinY = 3.2 + (1 - tall) * 2;
+  return `<svg viewBox="0 0 60 26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
+    + `<path d="M3 18 L8 11 L20 9.5 L27 ${cabinY.toFixed(1)} L38 ${cabinY.toFixed(1)} L44 9.5 L54 12 L57 17 L57 20 L3 20 Z" fill="${m.color}"/>`
+    + `<path d="M28 ${cabinY.toFixed(1)} L37 ${cabinY.toFixed(1)} L41 9.8 L28 9.8 Z" fill="#10151c"/>`
+    + `<rect x="52" y="7" width="6" height="2.2" rx="1" fill="${m.accent}"/>`
+    + `<circle cx="15" cy="20.5" r="3.4" fill="#0b0b0d"/><circle cx="15" cy="20.5" r="1.5" fill="#c9d2dc"/>`
+    + `<circle cx="45" cy="20.5" r="3.4" fill="#0b0b0d"/><circle cx="45" cy="20.5" r="1.5" fill="#c9d2dc"/></svg>`;
+}
+function buildModels() {
+  const wrap = $('model-picker'); if (!wrap) return; wrap.innerHTML = '';
+  for (const m of CAR_MODELS) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'swatch' + (c === playerColour ? ' selected' : '');
-    b.style.background = c; b.setAttribute('aria-label', `Car colour ${c}`);
-    b.onclick = () => { playerColour = c; saveColour(c); buildColours(); };
+    b.type = 'button';
+    b.className = 'model-card' + (m.id === playerModel.id ? ' selected' : '');
+    b.setAttribute('aria-label', `Car model ${m.name}`);
+    b.innerHTML = modelSVG(m) + `<span class="model-name">${m.name}</span>`;
+    b.onclick = () => {
+      playerModel = m; playerColour = m.color; saveModel(m.id); buildModels();
+      // menu demo swaps to the chosen model immediately
+      if (demo && renderer) renderer.draw({ cars: demoCars() });
+    };
     wrap.appendChild(b);
   }
 }
@@ -35,11 +54,11 @@ function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 // ---------- ambient demo (menu background: nobody types, physics/bots drive) ----------
 let demo = null; // {car, bots, textLen, raf, lastTs}
 function demoCars() {
-  return [{ ...demo.car, color: playerColour, name: 'You (demo)', isPlayer: true },
+  return [{ ...demo.car, color: playerColour, model: playerModel, name: 'You (demo)', isPlayer: true },
     ...demo.bots.map(b => ({
       x: b.state?.progress ?? 0, speed: b.state?.speed ?? 0,
       boosting: b.state?.boosting ?? false, stutterMs: b.state?.stutterMs ?? 0,
-      color: b.color, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+      color: b.color, model: b.model, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
     }))];
 }
 function startDemo() {
@@ -47,9 +66,10 @@ function startDemo() {
   const textLen = 240;
   demo = {
     car: createCar(), textLen,
-    bots: BOT_FIELDS.normal.map((wpm, i) => ({
-      bot: createBot(wpm), name: BOT_NAMES[i], color: BOT_COLOURS[i], wpm, state: null,
-    })),
+    bots: BOT_FIELDS.normal.map((wpm, i) => {
+      const model = pickRandom(CAR_MODELS); // bots pick a random model each race/demo
+      return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, wpm, state: null };
+    }),
     raf: 0, lastTs: 0,
   };
   demo.bots.forEach(b => { b.state = b.bot.update(16, textLen); });
@@ -100,9 +120,10 @@ function startRace() {
   const text = pickText(length);
   const stats = createRaceStats(text);
   const car = createCar();
-  const bots = BOT_FIELDS[difficulty].map((wpm, i) => ({
-    bot: createBot(wpm), name: BOT_NAMES[i], color: BOT_COLOURS[i], wpm, state: null, finishAt: null,
-  }));
+  const bots = BOT_FIELDS[difficulty].map((wpm, i) => {
+    const model = pickRandom(CAR_MODELS); // each bot randomly picks a model
+    return { bot: createBot(wpm), name: BOT_NAMES[i], color: model.color, model, wpm, state: null, finishAt: null };
+  });
   race = { stats, car, bots, text, difficulty, length, finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false };
   currentRace = race;
 
@@ -120,13 +141,13 @@ function startRace() {
 }
 
 function runningCars(botStates) {
-  const me = { ...race.car, color: playerColour, name: 'You', isPlayer: true };
+  const me = { ...race.car, color: playerColour, model: playerModel, name: 'You', isPlayer: true };
   const botCars = race.bots.map((b, i) => ({
     x: (botStates?.[i]?.progress ?? b.state?.progress ?? 0),
     speed: botStates?.[i]?.speed ?? b.state?.speed ?? 0,
     boosting: botStates?.[i]?.boosting ?? b.state?.boosting ?? false,
     stutterMs: botStates?.[i]?.stutterMs ?? b.state?.stutterMs ?? 0,
-    color: b.color, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+    color: b.color, model: b.model, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
   }));
   return [me, ...botCars];
 }
@@ -342,6 +363,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
 });
 
-buildColours(); showLifetime();
+buildModels(); showLifetime();
 // Menu background: live demo race behind the Play button (starts once WebGL is up)
 if (ensureRenderer()) { renderer.resize(); startDemo(); }

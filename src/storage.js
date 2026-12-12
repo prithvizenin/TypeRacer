@@ -14,5 +14,8 @@ export function saveResult({ wpm, won }) {
 }
 export function loadColour(def) { try { return localStorage.getItem(COLOUR_KEY) || def; } catch { return def; } }
 export function saveColour(c) { try { localStorage.setItem(COLOUR_KEY, c); } catch {} }
+const MODEL_KEY = 'typeracer.model.v1';
+export function loadModel(def) { try { return localStorage.getItem(MODEL_KEY) || def; } catch { return def; } }
+export function saveModel(m) { try { localStorage.setItem(MODEL_KEY, m); } catch {} }
 export function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } }
 export function saveMuted(m) { try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch {} }

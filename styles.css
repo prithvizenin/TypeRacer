@@ -41,6 +41,12 @@ fieldset label{display:block;margin:4px 0;cursor:pointer}
 .swatches{display:flex;gap:8px}
 .swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;padding:0}
 .swatch.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.model-picker{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.model-card{width:118px;padding:8px 8px 9px;border-radius:12px;background:rgba(13,17,23,.75);border:2px solid var(--line);text-align:center}
+.model-card:hover{border-color:var(--accent)}
+.model-card.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.model-card svg{display:block;width:100%;height:38px}
+.model-card .model-name{display:block;margin-top:4px;font-family:'Orbitron','Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:.4px}
 .tagline{color:var(--muted);max-width:640px}
 .stats-line{color:var(--muted);margin-top:14px}
 .hud{display:flex;gap:18px;align-items:center;background:rgba(10,14,20,.82);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;flex-wrap:wrap}
