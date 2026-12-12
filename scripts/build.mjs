@@ -1,0 +1,37 @@
+// Production build: bundle JS+Three.js into one minified file with a content
+// hash in the filename (immutable caching), copy static assets to dist/.
+import * as esbuild from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const root = path.resolve(import.meta.dirname, '..');
+const out = path.join(root, 'dist');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+const result = await esbuild.build({
+  entryPoints: [path.join(root, 'src/main.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: ['es2022'],
+  outfile: path.join(out, 'app.js'),
+  logLevel: 'info',
+});
+const js = fs.readFileSync(path.join(out, 'app.js'), 'utf8');
+const hash = crypto.createHash('sha256').update(js).digest('hex').slice(0, 10);
+fs.renameSync(path.join(out, 'app.js'), path.join(out, `app.${hash}.js`));
+
+// styles + index.html (script src swapped to the hashed bundle)
+const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const cssHash = crypto.createHash('sha256').update(css).digest('hex').slice(0, 10);
+fs.writeFileSync(path.join(out, `styles.${cssHash}.css`), css);
+let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+html = html.replace(/<link rel="stylesheet" href="styles\.css[^"]*" \/>/, `<link rel="stylesheet" href="styles.${cssHash}.css" />`);
+html = html.replace(/<script type="module" src="src\/main\.js[^"]*"><\/script>/, `<script type="module" src="app.${hash}.js"></script>`);
+fs.writeFileSync(path.join(out, 'index.html'), html);
+
+const manifest = { js: `app.${hash}.js`, css: `styles.${cssHash}.css`, builtAt: new Date().toISOString() };
+fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
+console.log('built', manifest);

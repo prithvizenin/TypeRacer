@@ -5,6 +5,7 @@ import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
 import { loadStats, saveResult, loadModel, saveModel, levelFor, loadTrail, saveTrail, TRAILS, dailyChallenges, recordDaily } from './storage.js';
 import { sfx, isMuted, setMuted, engineStart, engineSet, engineStop, engineRev } from './audio.js';
+import { connectOnline, sendOnline, closeOnline } from './online.js';
 
 const $ = id => document.getElementById(id);
 function modelById(id) { return CAR_MODELS.find(m => m.id === id) || CAR_MODELS[0]; }
@@ -270,13 +271,15 @@ function buildMinimap() {
   map.appendChild(fin);
 }
 function updateMinimap(snap, botStates) {
-  const map = $('minimap'); if (!map) return;
+  const map = $('minimap'); if (!map || !race) return;
   const set = (name, prog) => {
     const car = map.querySelector(`.mm-car[data-name="${name}"]`);
     if (car) car.style.left = `calc(34px + (100% - 60px) * ${Math.max(0, Math.min(1, prog))})`;
   };
   set('You', snap.progress);
-  race.bots.forEach((b, i) => set(b.name, botStates?.[i]?.progress ?? b.state?.progress ?? 0));
+  race.bots.forEach((b, i) => set(b.name, race.online
+    ? (onlineProgress[b.pid] ?? b.state?.progress ?? 0)
+    : (botStates?.[i]?.progress ?? b.state?.progress ?? 0)));
   const dist = $('minimap-distance');
   if (dist) {
     const remain = Math.max(0, Math.round((1 - snap.progress) * 1000));
@@ -379,11 +382,29 @@ function loop(ts) {
   drawSpeedLines(Math.min(1, race.car.speed * race.text.length / 9), race.car.boosting || race.car.nosActive);
   if (race.paused) engineSet(0, false);
 
-  const botStates = race.bots.map(b => {
-    b.state = b.bot.update(dt, race.text.length);
-    if (b.state.finished && b.finishAt === null) { b.finishAt = performance.now(); race.finishedOrder.push(b.name); }
-    return b.state;
-  });
+  let botStates;
+  if (race.online) {
+    // Opponents are driven by the server: progress arrives via WS messages.
+    botStates = race.bots.map(b => {
+      const prog = onlineProgress[b.pid] ?? b.state?.progress ?? 0;
+      const prev = b.state?.progress ?? 0;
+      const speed = dt > 0 ? Math.max(0, (prog - prev) / (dt / 1000)) : 0;
+      b.state = { progress: prog, speed, boosting: false, stutterMs: 0, finished: prog >= 1 };
+      if (prog >= 1 && b.finishAt === null) { b.finishAt = performance.now(); race.finishedOrder.push(b.name); }
+      return b.state;
+    });
+    // report our validated-by-server progress back (throttled to changes)
+    if (Math.abs(snap.progress - (race.lastSentProgress ?? -1)) > 0.002) {
+      race.lastSentProgress = snap.progress;
+      sendOnline({ t: 'progress', progress: snap.progress });
+    }
+  } else {
+    botStates = race.bots.map(b => {
+      b.state = b.bot.update(dt, race.text.length);
+      if (b.state.finished && b.finishAt === null) { b.finishAt = performance.now(); race.finishedOrder.push(b.name); }
+      return b.state;
+    });
+  }
 
   if (snap.finished && !race.finishedOrder.includes('You')) {
     race.finishedOrder.push('You'); race.car.finishAt = performance.now();
@@ -392,7 +413,9 @@ function loop(ts) {
   // HUD + text highlight
   // Live position: your place out of everyone, ranked by distance covered
   // (progress; finished bots count as ahead).
-  const progresses = [snap.progress, ...botStates.map(b => b.progress)];
+  const progresses = [snap.progress, ...(race.online
+    ? race.bots.map(b => onlineProgress[b.pid] ?? b.state?.progress ?? 0)
+    : botStates.map(b => b.progress))];
   const myPlace = 1 + progresses.filter((p, i) => i > 0 && p > snap.progress).length;
   const ord = ['1st', '2nd', '3rd', '4th', '5th'][myPlace - 1] || `${myPlace}th`;
   const posEl = $('hud-pos');
@@ -413,7 +436,17 @@ function loop(ts) {
 
   // The race ends ONLY when the player has typed the whole text correctly —
   // bots finishing first no longer ends your race; you finish when done.
-  if (snap.finished) { finishRace(snap, botStates); return; }
+  // Online: tell the server, then wait for its authoritative results.
+  if (snap.finished) {
+    if (race.online) {
+      sendOnline({ t: 'finish' });
+      // keep rendering behind the scenes until results arrive (or timeout)
+      if (!race._finishSentAt) race._finishSentAt = performance.now();
+      if (performance.now() - race._finishSentAt > 8000) { finishOnlineTimeout(snap); return; }
+    } else {
+      finishRace(snap, botStates); return;
+    }
+  }
   race.raf = requestAnimationFrame(loop);
 }
 
@@ -547,6 +580,184 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && race && !race.over && !race.paused && !countdownActive) togglePause();
 });
 
+// ---------- online lobby ----------
+let onlineState = 'offline'; // offline | connecting | waiting | racing
+let myPlayerId = null;
+let onlineRoster = []; // [{id,name,modelId,trail,isBot,wpm}]
+let onlineProgress = {}; // id -> progress
+const MODEL_BY_ID = id => CAR_MODELS.find(m => m.id === id) || CAR_MODELS[0];
+
+function setOnlineStatus(text, live) {
+  const el = $('online-status');
+  if (el) { el.textContent = text; el.classList.toggle('live', !!live); }
+}
+function onlineMessage(text, bad) {
+  const el = $('online-msg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+  el.classList.toggle('bad', !!bad);
+}
+
+function connectLobbyWs() {
+  onlineState = 'connecting';
+  setOnlineStatus('connecting…', false);
+  connectOnline({
+    onopen: () => {
+      onlineState = 'waiting';
+      setOnlineStatus('connected — waiting for players…', true);
+      sendOnline({ t: 'hello', name: 'You', modelId: playerModel.id, trail: playerTrail });
+    },
+    onclose: () => {
+      if (onlineState !== 'racing') { onlineState = 'offline'; setOnlineStatus('offline (server unreachable)', false); }
+    },
+    onMessage: handleOnlineMessage,
+  });
+}
+
+function handleOnlineMessage(msg) {
+  if (msg.t === 'online') {
+    if (onlineState !== 'racing') setOnlineStatus(`${msg.count} online — ready when you are`, true);
+    return;
+  }
+  if (msg.t === 'welcome') { myPlayerId = msg.playerId; return; }
+  if (msg.t === 'roster') {
+    onlineRoster = msg.players || [];
+    if (onlineState === 'waiting') {
+      onlineMessage(`Waiting for players… ${onlineRoster.filter(p => !p.isBot).length}/${4} joined (bots fill in shortly)`);
+    }
+    return;
+  }
+  if (msg.t === 'countdown') {
+    onlineMessage('');
+    startOnlineRace(msg.text, msg.roster);
+    return;
+  }
+  if (msg.t === 'progress') {
+    for (const r of msg.rows || []) onlineProgress[r.id] = r.progress;
+    return;
+  }
+  if (msg.t === 'results') {
+    finishOnlineRace(msg.entries);
+    return;
+  }
+  if (msg.t === 'reset') {
+    onlineMessage('A player left — waiting for replacements…');
+    if (race && race.online) quitRace();
+    return;
+  }
+}
+
+function startOnlineRace(text, roster) {
+  stopDemo();
+  onlineState = 'racing';
+  onlineProgress = {};
+  const stats = createRaceStats(text);
+  const car = createCar();
+  const others = (roster || onlineRoster).filter(p => p.id !== myPlayerId);
+  race = {
+    stats, car, text, online: true, roster: others,
+    bots: others.map(p => ({
+      name: p.name, color: MODEL_BY_ID(p.modelId).color, model: MODEL_BY_ID(p.modelId),
+      trail: p.trail, wpm: p.wpm || 0, isBot: !!p.isBot, pid: p.id,
+      // local mirror for renderer/minimap shape compat (progress comes from server)
+      state: { progress: 0, speed: 0, boosting: false, stutterMs: 0 }, finishAt: null,
+    })),
+    finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false,
+    lastSentProgress: -1,
+  };
+  currentRace = race;
+  $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
+  $('paused-veil').classList.add('hidden'); $('pause-btn').textContent = 'Pause';
+  renderTargetText();
+  buildMinimapOnline();
+  if (!ensureRenderer()) return;
+  renderer.resize();
+  renderer.draw({ cars: runningCars(null) });
+  countdown(() => {
+    if (!race || race !== currentRace) return;
+    race.lastTs = performance.now(); race.raf = requestAnimationFrame(loop);
+  });
+}
+
+function buildMinimapOnline() {
+  // reuse minimap: our name is "You", others by name
+  const map = $('minimap'); if (!map || !race) return;
+  map.innerHTML = '';
+  const rows = [{ name: 'You', color: playerColour, me: true },
+    ...race.bots.map(b => ({ name: b.name, color: b.color, me: false }))];
+  const dist = document.createElement('span');
+  dist.className = 'mm-dist'; dist.id = 'minimap-distance'; dist.textContent = '—';
+  map.appendChild(dist);
+  rows.forEach(r => {
+    const car = document.createElement('span');
+    car.className = 'mm-car' + (r.me ? ' me' : '');
+    car.dataset.name = r.name; car.title = r.name;
+    car.style.left = '34px'; car.innerHTML = miniCarSVG(r.color);
+    map.appendChild(car);
+  });
+  const fin = document.createElement('span');
+  fin.className = 'mm-finish'; fin.textContent = '🏁';
+  map.appendChild(fin);
+}
+
+function finishOnlineTimeout(snap) {
+  // Server didn't confirm in time — fall back to local results so the player isn't stuck.
+  race.over = true; cancelAnimationFrame(race.raf); engineStop(); sfx.finish();
+  const bots = race.bots.map(b => ({ name: b.name, progress: b.state?.progress ?? 0, finishAt: b.finishAt }));
+  const entries = [{ name: 'You', me: true, finishAt: performance.now(), progress: snap.progress }, ...bots]
+    .sort((a, b) => (a.finishAt && b.finishAt ? a.finishAt - b.finishAt : a.finishAt ? -1 : b.finishAt ? 1 : b.progress - a.progress));
+  const myPlace = entries.findIndex(e => e.me) + 1;
+  const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, place: myPlace, total: entries.length });
+  $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1] || myPlace + 'th'}`;
+  $('podium').innerHTML = entries.map((e, i) => `<li class="${e.me ? 'me' : ''}">${i + 1}. ${e.name}${e.me ? ' (you)' : ''} — ${Math.round(e.progress * 100)}%</li>`).join('');
+  $('my-stats').innerHTML = [[Math.round(snap.wpm), 'WPM'], [`+${stats.lastPoints || 0}`, 'Points earned']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('race').classList.add('hidden'); $('results').classList.remove('hidden');
+  launchConfetti(myPlace === 1);
+  onlineState = 'waiting'; showLifetime(); showDaily(); startDemoSilent(); closeOnline();
+}
+
+function finishOnlineRace(entries) {
+  if (!race || race.over) return;
+  race.over = true;
+  cancelAnimationFrame(race.raf);
+  engineStop();
+  sfx.finish();
+  const snap = race.stats.snapshot();
+  const mine = entries.findIndex(e => e.id === myPlayerId);
+  const myPlace = mine >= 0 ? mine + 1 : entries.length;
+  const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, place: myPlace, total: entries.length });
+  const daily = recordDaily({ wpm: snap.wpm, won: myPlace === 1, accuracy: snap.accuracy, nosUsed: snap.nosUsed, bestStreak: snap.bestStreak });
+  $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1] || myPlace + 'th'}`;
+  $('podium').innerHTML = entries.map((e, i) =>
+    `<li class="${e.id === myPlayerId ? 'me' : ''}">${i + 1}. ${e.name}${e.id === myPlayerId ? ' (you)' : ''} — ${Math.round(e.progress * 100)}%${e.finishedAt ? '' : ' (racing…)'}</li>`).join('');
+  $('my-stats').innerHTML = [
+    [Math.round(snap.wpm), 'WPM'], [`${Math.round(snap.accuracy * 100)}%`, 'Accuracy'],
+    [snap.mistakes, 'Mistakes'], [snap.bestStreak, 'Best streak'],
+    [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'], [`+${stats.lastPoints || 0}`, 'Points earned'],
+    ...(daily.bonus ? [[`+${daily.bonus}`, 'Daily challenges']] : []),
+  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('race').classList.add('hidden'); $('results').classList.remove('hidden');
+  launchConfetti(myPlace === 1);
+  onlineState = 'waiting';
+  showLifetime(); showDaily(); buildTrails();
+  startDemoSilent();
+  closeOnline();
+}
+
+$('online-btn').onclick = () => {
+  if (onlineState === 'racing') return;
+  onlineMessage('');
+  if (onlineState === 'offline') {
+    connectLobbyWs();
+  } else {
+    sendOnline({ t: 'hello', name: 'You', modelId: playerModel.id, trail: playerTrail });
+    onlineMessage('Looking for a race…');
+  }
+};
+
 buildModels(); buildTrails(); showLifetime(); showDaily();
 // Menu background: live demo race behind the Play button (starts once WebGL is up)
 if (ensureRenderer()) { renderer.resize(); startDemo(); }
+// Connect to the multiplayer server in the background (fails gracefully offline)
+connectLobbyWs();

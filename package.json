@@ -1,14 +1,19 @@
 {
-  "name": "x",
+  "name": "type-racer",
   "version": "1.0.0",
-  "description": "",
+  "description": "Type Racer — 3D typing race game (bot races offline, multiplayer rooms online)",
   "main": "index.js",
   "directories": {
     "doc": "docs",
     "test": "tests"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test tests/",
+    "build": "node scripts/build.mjs",
+    "serve:prod": "node scripts/serve-prod.mjs",
+    "serve:dev": "python3 -m http.server 8765",
+    "server": "node server/node-server.mjs",
+    "load-test": "node scripts/load-test.mjs"
   },
   "keywords": [],
   "author": "",
@@ -16,5 +21,10 @@
   "type": "module",
   "dependencies": {
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "compression": "^1.8.2",
+    "esbuild": "^0.28.2",
+    "ws": "^8.23.2"
   }
 }
