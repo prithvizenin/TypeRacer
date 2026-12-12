@@ -159,7 +159,8 @@ function renderTargetText() {
 }
 
 window.addEventListener('keydown', e => {
-  if (!race || race.over || race.paused) return;
+  if (!race || race.over) return;
+  if (race.paused && e.key !== 'Escape') return;
   if ($('countdown').classList.contains('hidden') === false) return; // locked during countdown
   if (e.key === 'Backspace') {
     e.preventDefault();
