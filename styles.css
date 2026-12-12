@@ -46,6 +46,8 @@ body:has(#race:not(.hidden)) .topbar{opacity:.55}
 .online-btn:disabled{opacity:.5;cursor:wait}
 .online-status{font-size:13px;color:var(--muted)}
 .online-status.live{color:var(--good)}
+.online-btn.ready{border-width:2px;box-shadow:0 0 0 2px rgba(88,166,255,.25);animation:onlinePulse 1.6s ease-in-out infinite}
+@keyframes onlinePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 .online-msg{text-align:center;color:var(--accent);margin:8px 0 0;font-size:15px}
 .online-msg.bad{color:var(--bad)}
 .topbar{display:flex;align-items:center;justify-content:space-between}

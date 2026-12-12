@@ -590,6 +590,12 @@ const MODEL_BY_ID = id => CAR_MODELS.find(m => m.id === id) || CAR_MODELS[0];
 function setOnlineStatus(text, live) {
   const el = $('online-status');
   if (el) { el.textContent = text; el.classList.toggle('live', !!live); }
+  const btn = $('online-btn');
+  if (btn) {
+    const ready = onlineState === 'waiting';
+    btn.textContent = ready ? '▶ Start online race' : '🌐 Race online';
+    btn.classList.toggle('ready', ready);
+  }
 }
 function onlineMessage(text, bad) {
   const el = $('online-msg');
@@ -599,14 +605,17 @@ function onlineMessage(text, bad) {
   el.classList.toggle('bad', !!bad);
 }
 
+// Connects ONLY the socket (with a status probe) — no race is joined until
+// the player presses "Race online". Previously this auto-connected on page
+// load and sent 'hello' immediately, so the server auto-started a race ~4s
+// after opening the page with no click at all.
 function connectLobbyWs() {
   onlineState = 'connecting';
   setOnlineStatus('connecting…', false);
   connectOnline({
     onopen: () => {
       onlineState = 'waiting';
-      setOnlineStatus('connected — waiting for players…', true);
-      sendOnline({ t: 'hello', name: 'You', modelId: playerModel.id, trail: playerTrail });
+      setOnlineStatus('connected — press ▶ Start online race when ready', true);
     },
     onclose: () => {
       if (onlineState !== 'racing') { onlineState = 'offline'; setOnlineStatus('offline (server unreachable)', false); }

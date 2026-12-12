@@ -16,6 +16,18 @@ export class RoomDO {
     this.botFillTimer = null;
   }
 
+  // Drives bot progress; re-arms itself every 150ms while racing. Alarms
+  // survive hibernation/eviction (unlike a setTimeout chain), so server
+  // bots can never silently freeze.
+  async alarm() {
+    this.room.tickBotProgress();
+    if (this.room.phase === 'racing') {
+      this.ctx.storage.setAlarm(Date.now() + 150);
+    } else if (this.room.phase === 'countdown') {
+      this.ctx.storage.setAlarm(Date.now() + 500);
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname !== '/room') return new Response('not found', { status: 404 });
@@ -32,7 +44,13 @@ export class RoomDO {
         this.room.addPlayer(playerId, msg);
         server.send(JSON.stringify({ t: 'welcome', playerId, roomId: this.room.id }));
         if (!this.botFillTimer) {
-          this.botFillTimer = setTimeout(() => this.room.fillBots(), 4000);
+          this.botFillTimer = setTimeout(() => {
+            this.room.fillBots();
+            // if the race just entered countdown, arm the bot ticker
+            if (this.room.phase === 'countdown' || this.room.phase === 'racing') {
+              this.ctx.storage.setAlarm(Date.now() + 500);
+            }
+          }, 4000);
         }
       } else {
         this.room.handleMessage(playerId, msg);
@@ -44,14 +62,12 @@ export class RoomDO {
     };
     server.addEventListener('close', cleanup);
     server.addEventListener('error', cleanup);
+    this.ctx.acceptWebSocket?.(server);
 
-    // drive bot progress while racing
-    const tick = () => {
-      this.room.tickBotProgress();
-      if (this.room.phase === 'racing') setTimeout(tick, 150);
-      else if (this.room.phase === 'countdown') setTimeout(tick, 500);
-    };
-    setTimeout(tick, 500);
+    // drive bot progress while racing — via an ALARM, not a bare setTimeout
+    // chain: Cloudflare can hibernate/evict a DO between events, which would
+    // silently drop the timeout chain and freeze every bot forever.
+    this.ctx.storage.setAlarm(Date.now() + 500);
     return new Response(null, { status: 101, webSocket: client });
   }
 }
