@@ -143,31 +143,50 @@ function countdown(done) {
   tick();
 }
 
-// ---------- minimap / progression map ----------
+// ---------- minimap: single slim strip, one track line, mini cars ----------
+function miniCarSVG(color) {
+  return `<svg viewBox="0 0 24 13" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
+    + `<path d="M1 9 L3 5.5 L7 5 L9.5 2.5 L14.5 2.5 L17.5 5 L21 5.8 L23 8 L23 10 L1 10 Z" fill="${color}"/>`
+    + `<path d="M10 3.4 L14 3.4 L16 5.2 L10 5.2 Z" fill="#10151c"/>`
+    + `<circle cx="6" cy="10.5" r="2" fill="#0b0b0d"/><circle cx="18" cy="10.5" r="2" fill="#0b0b0d"/>`
+    + `<circle cx="6" cy="10.5" r="0.9" fill="#c9d2dc"/><circle cx="18" cy="10.5" r="0.9" fill="#c9d2dc"/></svg>`;
+}
 function buildMinimap() {
-  const wrap = $('minimap-lanes'); wrap.innerHTML = '';
+  const map = $('minimap'); map.innerHTML = '';
   const rows = [
     { name: 'You', color: playerColour, me: true },
     ...race.bots.map(b => ({ name: b.name, color: b.color, me: false })),
   ];
-  for (const r of rows) {
-    const lane = document.createElement('div');
-    lane.className = 'minimap-lane' + (r.me ? ' me' : '');
-    lane.innerHTML = `<span class="mm-label">${r.name}</span><span class="mm-marker" style="background:${r.color};left:34px"></span><span class="minimap-finish">🏁</span>`;
-    lane.dataset.name = r.name;
-    wrap.appendChild(lane);
-  }
+  const dist = document.createElement('span');
+  dist.className = 'mm-dist'; dist.id = 'minimap-distance'; dist.textContent = '—';
+  map.appendChild(dist);
+  rows.forEach((r, i) => {
+    const car = document.createElement('span');
+    car.className = 'mm-car' + (r.me ? ' me' : '');
+    car.dataset.name = r.name;
+    car.title = r.name;
+    car.style.top = `calc(50% + ${i * 3 - 4}px)`; // tiny vertical stagger so overlapping cars stay readable
+    car.style.left = '34px';
+    car.innerHTML = miniCarSVG(r.color);
+    map.appendChild(car);
+  });
+  const fin = document.createElement('span');
+  fin.className = 'mm-finish'; fin.textContent = '🏁';
+  map.appendChild(fin);
 }
 function updateMinimap(snap, botStates) {
-  const lanes = $('minimap-lanes'); if (!lanes) return;
+  const map = $('minimap'); if (!map) return;
   const set = (name, prog) => {
-    const lane = lanes.querySelector(`[data-name="${name}"] .mm-marker`);
-    if (lane) lane.style.left = `calc(34px + (100% - 56px) * ${Math.max(0, Math.min(1, prog))})`;
+    const car = map.querySelector(`.mm-car[data-name="${name}"]`);
+    if (car) car.style.left = `calc(34px + (100% - 60px) * ${Math.max(0, Math.min(1, prog))})`;
   };
   set('You', snap.progress);
   race.bots.forEach((b, i) => set(b.name, botStates?.[i]?.progress ?? b.state?.progress ?? 0));
-  const remain = Math.max(0, Math.round((1 - snap.progress) * 1000));
-  $('minimap-distance').textContent = snap.progress >= 1 ? '🏁 Finished!' : `${remain} m to finish`;
+  const dist = $('minimap-distance');
+  if (dist) {
+    const remain = Math.max(0, Math.round((1 - snap.progress) * 1000));
+    dist.textContent = snap.progress >= 1 ? '🏁' : `${remain}m`;
+  }
 }
 
 // ---------- main loop ----------
