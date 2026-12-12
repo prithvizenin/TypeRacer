@@ -57,7 +57,8 @@ function startDemo() {
     if (!demo) return;
     const dt = Math.min(100, ts - (demo.lastTs || ts)); demo.lastTs = ts;
     // steady ~55 WPM "ghost driver"
-    stepCar(demo.car, dt, { rollingWpm: 55, accuracy: 0.97, streak: 8, textLength: textLen, progress: demo.car.x });
+    // no `progress` here: the menu demo free-drives (no text is being typed)
+    stepCar(demo.car, dt, { rollingWpm: 55, accuracy: 0.97, streak: 8, textLength: textLen });
     demo.bots.forEach(b => { b.state = b.bot.update(dt, textLen); });
     renderer?.draw({ cars: demoCars() });
     const done = demo.car.x >= 0.995 && demo.bots.every(b => b.state.progress >= 0.995);
@@ -179,9 +180,9 @@ function loop(ts) {
 
   renderer.draw({ cars: runningCars(botStates) });
 
-  const playerDone = snap.finished;
-  const allBotsDone = botStates.every(b => b.finished);
-  if (playerDone || allBotsDone) { finishRace(snap, botStates); return; }
+  // The race ends ONLY when the player has typed the whole text correctly —
+  // bots finishing first no longer ends your race; you finish when done.
+  if (snap.finished) { finishRace(snap, botStates); return; }
   race.raf = requestAnimationFrame(loop);
 }
 

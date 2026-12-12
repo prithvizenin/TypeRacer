@@ -34,10 +34,22 @@ export function stepCar(car, dtMs, input) {
   car.accel = (car.accel ?? 0) * 0.7 + rawAccel * 0.3;
   car.pitch = Math.max(-0.09, Math.min(0.09, -(car.accel ?? 0) * 0.35));
 
-  let nx = car.x + car.speed * dt;
-  // Nudge toward typed progress only forward (never backwards/teleport).
-  if (typeof input.progress === 'number' && input.progress > nx && input.progress - nx < 0.05) nx = input.progress;
-  car.x = Math.min(1, Math.max(car.x, nx));
+  // Position is tied to typed progress: the car can NEVER be ahead of the
+  // correctly-typed text, and only reaches the finish (x=1) when typing is
+  // complete. It trails progress smoothly (weight/lag), catches up faster
+  // when boosting and slower when stuttering from a mistake. Monotonic:
+  // backspacing a correct char never moves the car backwards.
+  if (typeof input.progress === 'number') {
+    const goal = Math.min(1, Math.max(car.x, input.progress));
+    const catchRate = car.boosting ? 6 : car.stutterMs > 0 ? 1.2 : 3.5;
+    let nx = car.x + (goal - car.x) * (1 - Math.exp(-catchRate * dt));
+    if (goal - nx < 0.002) nx = goal; // settle exactly on progress (incl. the finish)
+    car.speed = dt > 0 ? (nx - car.x) / dt : 0;
+    car.x = nx;
+  } else {
+    // No progress input (menu demo): free-drive by speed, as before.
+    car.x = Math.min(1, Math.max(car.x, car.x + car.speed * dt));
+  }
   car.stutterMs = Math.max(0, car.stutterMs - dtMs);
   car.prevSpeed = prevSpeed;
   return car;
