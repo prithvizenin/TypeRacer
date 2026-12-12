@@ -268,22 +268,27 @@ export function createRenderer(canvas) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d8b4f, roughness: 0.9, side: THREE.DoubleSide });
 
-  function scatter(make, count, range) {
+  function scatter(make, count, range, margin = 12) {
     const items = [];
     for (let i = 0; i < count; i++) {
       const o = make();
-      o.position.set((Math.random() < 0.5 ? -1 : 1) * (ROAD_W / 2 + 12 + Math.random() * range),
-        0, 120 - Math.random() * (TRACK_LEN + 500));
-      o.rotation.y = Math.random() * Math.PI * 2;
+      // scale first, then place: clearance accounts for the object's real
+      // footprint at its final size, so scaled-up mountains can't reach the road.
       const s = 0.7 + Math.random() * 1.3; o.scale.setScalar(s);
+      let half = 0;
+      try { half = (new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).x) / 2; } catch {}
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const x = side * (ROAD_W / 2 + margin + half + Math.random() * range);
+      o.position.set(x, 0, 120 - Math.random() * (TRACK_LEN + 500));
+      o.rotation.y = Math.random() * Math.PI * 2;
       scene.add(o); items.push(o);
     }
     return items;
   }
-  scatter(() => {
+  const mountains = scatter(() => {
     const m = new THREE.Mesh(new THREE.ConeGeometry(14 + Math.random() * 22, 30 + Math.random() * 55, 5), rockMat);
     m.position.y = 14; return m;
-  }, 26, 320);
+  }, 26, 320, 30); // generous margin: mountain bases are wide
   const cacti = scatter(() => {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 4.2, 8), cactusMat);
@@ -457,7 +462,7 @@ export function createRenderer(canvas) {
 
     // recycle scenery behind camera to ahead (wrap along z relative to player)
     const wrapZ = TRACK_LEN + 500;
-    for (const o of [...cacti, ...palms, ...bushes, ...tufts]) {
+    for (const o of [...cacti, ...palms, ...bushes, ...tufts, ...mountains]) {
       if (o.position.z > pz + 140) o.position.z -= wrapZ;
     }
 
