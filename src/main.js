@@ -95,8 +95,8 @@ function startDemoSilent() { try { startDemo(); } catch {} }
 // ---------- race setup ----------
 function startRace() {
   stopDemo();
-  const difficulty = pickRandom(Object.keys(BOT_FIELDS));
-  const length = pickRandom(['short', 'medium', 'long']);
+  const difficulty = pickRandom(Object.keys(BOT_FIELDS)); // random bots every race
+  const length = 'medium';                                  // always medium length
   const text = pickText(length);
   const stats = createRaceStats(text);
   const car = createCar();
