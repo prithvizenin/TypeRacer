@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Type Racer — type fast, drive faster</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<main id="app">
+  <header class="topbar">
+    <h1>🏎️ Type Racer</h1>
+    <button id="mute-btn" class="ghost" type="button" aria-label="Toggle sound">🔊</button>
+  </header>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="panel">
+    <p class="tagline">Type clean and fast to accelerate. Mistakes bog your car down. First to the finish wins.</p>
+    <div class="row">
+      <fieldset>
+        <legend>Car colour</legend>
+        <div id="colour-picker" class="swatches"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Difficulty (bots)</legend>
+        <label><input type="radio" name="difficulty" value="easy" /> Easy</label>
+        <label><input type="radio" name="difficulty" value="normal" checked /> Normal</label>
+        <label><input type="radio" name="difficulty" value="hard" /> Hard</label>
+      </fieldset>
+      <fieldset>
+        <legend>Race length</legend>
+        <label><input type="radio" name="length" value="short" /> Short</label>
+        <label><input type="radio" name="length" value="medium" checked /> Medium</label>
+        <label><input type="radio" name="length" value="long" /> Long</label>
+      </fieldset>
+    </div>
+    <button id="start-btn" class="primary" type="button">Start race</button>
+    <p id="lifetime-stats" class="stats-line"></p>
+  </section>
+
+  <!-- RACE -->
+  <section id="race" class="hidden">
+    <div id="hud" class="hud">
+      <span>WPM <strong id="hud-wpm">0</strong></span>
+      <span>Accuracy <strong id="hud-acc">100%</strong></span>
+      <span>Streak <strong id="hud-streak">0</strong></span>
+      <span id="hud-boost" class="boost hidden">🔥 TURBO</span>
+      <span class="spacer"></span>
+      <button id="quit-btn" class="ghost" type="button">Quit</button>
+      <button id="pause-btn" class="ghost" type="button">Pause</button>
+    </div>
+    <div class="track-wrap">
+      <canvas id="track"></canvas>
+      <div id="countdown" class="countdown hidden">3</div>
+      <div id="paused-veil" class="veil hidden">Paused — press Pause or P to resume</div>
+    </div>
+    <p id="target-text" class="target-text" aria-label="Text to type"></p>
+    <p class="hint">Start typing when the light turns green. Backspace fixes a mistake.</p>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" class="panel hidden">
+    <h2 id="result-title">Results</h2>
+    <ol id="podium"></ol>
+    <div id="my-stats" class="stats-grid"></div>
+    <div class="row">
+      <button id="again-btn" class="primary" type="button">Race again</button>
+      <button id="change-btn" class="ghost" type="button">Change car</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
