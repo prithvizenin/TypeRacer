@@ -1,2 +1,201 @@
-// Placeholder — replaced in Task 5 with full race wiring.
-export {};
+import { pickText } from './texts.js';
+import { createRaceStats } from './stats.js';
+import { createCar, stepCar } from './physics.js';
+import { createBot, BOT_FIELDS, BOT_NAMES, BOT_COLOURS } from './bots.js';
+import { createRenderer } from './render.js';
+import { loadStats, saveResult, loadColour, saveColour } from './storage.js';
+import { sfx, isMuted, setMuted } from './audio.js';
+
+const $ = id => document.getElementById(id);
+const COLOURS = ['#58a6ff', '#f778ba', '#e3b341', '#3fb950', '#ff7b72', '#bc8cff'];
+let playerColour = loadColour(COLOURS[0]);
+
+let race = null; // {stats, car, bots:[{bot,name,color,state}], text, finishedOrder, startAt, raf, lastTs, mistakeNow, wasBoosting}
+let renderer = null;
+
+// ---------- lobby ----------
+function buildColours() {
+  const wrap = $('colour-picker'); wrap.innerHTML = '';
+  for (const c of COLOURS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'swatch' + (c === playerColour ? ' selected' : '');
+    b.style.background = c; b.setAttribute('aria-label', `Car colour ${c}`);
+    b.onclick = () => { playerColour = c; saveColour(c); buildColours(); };
+    wrap.appendChild(b);
+  }
+}
+function showLifetime() {
+  const s = loadStats();
+  $('lifetime-stats').textContent = s.races
+    ? `Races: ${s.races} · Wins: ${s.wins} · Best WPM: ${s.bestWpm}`
+    : 'No races yet — your stats will show up here.';
+}
+function radio(name) { return document.querySelector(`input[name="${name}"]:checked`)?.value; }
+
+// ---------- race setup ----------
+function startRace() {
+  const difficulty = radio('difficulty') || 'normal';
+  const length = radio('length') || 'medium';
+  const text = pickText(length);
+  const stats = createRaceStats(text);
+  const car = createCar();
+  const bots = BOT_FIELDS[difficulty].map((wpm, i) => ({
+    bot: createBot(wpm), name: BOT_NAMES[i], color: BOT_COLOURS[i], wpm, state: null, finishAt: null,
+  }));
+  race = { stats, car, bots, text, difficulty, length, finishedOrder: [], raf: 0, lastTs: 0, mistakeNow: false, wasBoosting: false, over: false, paused: false };
+
+  $('lobby').classList.add('hidden'); $('results').classList.add('hidden'); $('race').classList.remove('hidden');
+  renderTargetText();
+  if (!renderer) renderer = createRenderer($('track'));
+  renderer.resize();
+  renderer.draw({ cars: runningCars() });
+  countdown(() => { race.lastTs = performance.now(); race.raf = requestAnimationFrame(loop); });
+}
+
+function runningCars(botStates) {
+  const me = { ...race.car, color: playerColour, name: 'You', isPlayer: true };
+  const botCars = race.bots.map((b, i) => ({
+    x: (botStates?.[i]?.progress ?? b.state?.progress ?? 0),
+    speed: botStates?.[i]?.speed ?? b.state?.speed ?? 0,
+    boosting: botStates?.[i]?.boosting ?? b.state?.boosting ?? false,
+    stutterMs: botStates?.[i]?.stutterMs ?? b.state?.stutterMs ?? 0,
+    color: b.color, name: `${b.name} · ${b.wpm}wpm`, isPlayer: false,
+  }));
+  return [me, ...botCars];
+}
+
+function countdown(done) {
+  const el = $('countdown'); el.classList.remove('hidden');
+  let n = 3;
+  const tick = () => {
+    if (n > 0) { el.textContent = String(n); sfx.count(); n--; setTimeout(tick, 750); }
+    else { el.textContent = 'GO!'; sfx.go(); el.style.color = '#3fb950'; setTimeout(() => { el.classList.add('hidden'); el.style.color = ''; done(); }, 450); }
+  };
+  tick();
+}
+
+// ---------- main loop ----------
+function loop(ts) {
+  if (!race || race.over) return;
+  if (race.paused) { race.lastTs = ts; race.raf = requestAnimationFrame(loop); return; }
+  const dt = Math.min(100, ts - (race.lastTs || ts));
+  race.lastTs = ts;
+
+  const snap = race.stats.snapshot();
+  stepCar(race.car, dt, {
+    rollingWpm: snap.rollingWpm, accuracy: snap.accuracy, streak: snap.streak,
+    mistakeThisFrame: race.mistakeNow, textLength: race.text.length, progress: snap.progress,
+  });
+  race.mistakeNow = false;
+  if (race.car.boosting && !race.wasBoosting) sfx.boost();
+  race.wasBoosting = race.car.boosting;
+
+  const botStates = race.bots.map(b => {
+    b.state = b.bot.update(dt, race.text.length);
+    if (b.state.finished && b.finishAt === null) { b.finishAt = performance.now(); race.finishedOrder.push(b.name); }
+    return b.state;
+  });
+
+  if (snap.finished && !race.finishedOrder.includes('You')) {
+    race.finishedOrder.push('You'); race.car.finishAt = performance.now();
+  }
+
+  // HUD + text highlight
+  $('hud-wpm').textContent = Math.round(snap.wpm);
+  $('hud-acc').textContent = `${Math.round(snap.accuracy * 100)}%`;
+  $('hud-streak').textContent = snap.streak;
+  $('hud-boost').classList.toggle('hidden', !race.car.boosting);
+  renderTargetText();
+
+  renderer.draw({ cars: runningCars(botStates) });
+
+  const playerDone = snap.finished;
+  const allBotsDone = botStates.every(b => b.finished);
+  if (playerDone || allBotsDone) { finishRace(snap, botStates); return; }
+  race.raf = requestAnimationFrame(loop);
+}
+
+function finishRace(snap, botStates) {
+  race.over = true; cancelAnimationFrame(race.raf);
+  sfx.finish();
+  const entries = [
+    { name: 'You', me: true, finishAt: race.car.finishAt ?? null, progress: snap.progress },
+    ...race.bots.map((b, i) => ({ name: b.name, me: false, finishAt: b.finishAt, progress: botStates[i].progress })),
+  ].sort((a, b) => {
+    if (a.finishAt && b.finishAt) return a.finishAt - b.finishAt;
+    if (a.finishAt) return -1; if (b.finishAt) return 1;
+    return b.progress - a.progress;
+  });
+  const myPlace = entries.findIndex(e => e.me) + 1;
+  const stats = saveResult({ wpm: snap.wpm, won: myPlace === 1 });
+
+  $('result-title').textContent = myPlace === 1 ? '🏆 You win!' : `You finished ${['1st', '2nd', '3rd', '4th'][myPlace - 1]}`;
+  $('podium').innerHTML = entries.map((e, i) =>
+    `<li class="${e.me ? 'me' : ''}">${i + 1}. ${e.name}${e.me ? ' (you)' : ''} — ${Math.round(e.progress * 100)}%${e.finishAt ? '' : ' (racing…)'}</li>`).join('');
+  $('my-stats').innerHTML = [
+    [Math.round(snap.wpm), 'WPM'], [`${Math.round(snap.accuracy * 100)}%`, 'Accuracy'],
+    [snap.mistakes, 'Mistakes'], [snap.bestStreak, 'Best streak'],
+    [`${(snap.elapsedMs / 1000).toFixed(1)}s`, 'Time'],
+  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')
+    + (snap.wpm >= stats.bestWpm && snap.wpm > 0 ? `<div class="stat"><b>New best!</b><span>${stats.bestWpm} WPM</span></div>` : '');
+
+  $('race').classList.add('hidden'); $('results').classList.remove('hidden');
+  showLifetime();
+}
+
+// ---------- typing ----------
+function renderTargetText() {
+  const el = $('target-text');
+  const snap = race.stats.snapshot();
+  let html = '';
+  for (let i = 0; i < race.text.length; i++) {
+    const st = race.stats.charState(i);
+    const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
+    const cur = i === snap.index ? ' current' : '';
+    const ch = race.text[i] === ' ' ? '&nbsp;' : race.text[i];
+    html += `<span class="ch ${cls}${cur}">${ch}</span>`;
+  }
+  el.innerHTML = html;
+}
+
+window.addEventListener('keydown', e => {
+  if (!race || race.over || race.paused) return;
+  if ($('countdown').classList.contains('hidden') === false) return; // locked during countdown
+  if (e.key === 'Backspace') {
+    e.preventDefault();
+    race.stats.backspace(); renderTargetText(); return;
+  }
+  if (e.key === 'Escape') { togglePause(); return; }
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  const res = race.stats.typeChar(e.key);
+  if (res.correct) sfx.keyOk();
+  else { race.mistakeNow = true; sfx.keyBad(); }
+  renderTargetText();
+});
+
+function togglePause() {
+  if (!race || race.over) return;
+  race.paused = !race.paused;
+  if (race.paused) race.stats.pause(); else race.stats.resume();
+  $('paused-veil').classList.toggle('hidden', !race.paused);
+  $('pause-btn').textContent = race.paused ? 'Resume' : 'Pause';
+}
+
+function quitRace() {
+  if (race) { race.over = true; cancelAnimationFrame(race.raf); }
+  race = null;
+  $('race').classList.add('hidden'); $('lobby').classList.remove('hidden');
+  showLifetime();
+}
+
+// ---------- buttons ----------
+$('start-btn').onclick = startRace;
+$('again-btn').onclick = startRace;
+$('change-btn').onclick = () => { $('results').classList.add('hidden'); $('lobby').classList.remove('hidden'); showLifetime(); };
+$('quit-btn').onclick = quitRace;
+$('pause-btn').onclick = togglePause;
+$('mute-btn').onclick = () => { setMuted(!isMuted()); $('mute-btn').textContent = isMuted() ? '🔇' : '🔊'; };
+$('mute-btn').textContent = isMuted() ? '🔇' : '🔊';
+window.addEventListener('resize', () => renderer?.resize());
+
+buildColours(); showLifetime();
