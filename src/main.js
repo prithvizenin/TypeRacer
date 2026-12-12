@@ -167,12 +167,26 @@ function renderTargetText() {
   const el = $('target-text');
   const snap = race.stats.snapshot();
   let html = '';
-  for (let i = 0; i < race.text.length; i++) {
-    const st = race.stats.charState(i);
-    const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
-    const cur = i === snap.index ? ' current' : '';
-    const ch = race.text[i] === ' ' ? '&nbsp;' : race.text[i];
-    html += `<span class="ch ${cls}${cur}">${ch}</span>`;
+  let i = 0;
+  while (i < race.text.length) {
+    if (race.text[i] === ' ') {
+      const st = race.stats.charState(i);
+      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
+      const cur = i === snap.index ? ' current' : '';
+      html += `<span class="ch chsp ${cls}${cur}">&nbsp;</span>`;
+      i++;
+      continue;
+    }
+    // whole word in one nowrap span: lines may only break between words
+    html += '<span class="word">';
+    while (i < race.text.length && race.text[i] !== ' ') {
+      const st = race.stats.charState(i);
+      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
+      const cur = i === snap.index ? ' current' : '';
+      html += `<span class="ch ${cls}${cur}">${race.text[i]}</span>`;
+      i++;
+    }
+    html += '</span>';
   }
   el.innerHTML = html;
 }
