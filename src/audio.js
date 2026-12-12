@@ -157,6 +157,7 @@ export const sfx = {
   keyOk: () => tone(520 + Math.random() * 180, 0.04, 'square', 0.025),
   keyBad: () => { tone(160, 0.09, 'sawtooth', 0.05, 110); tireScreech(); },
   boost: () => { tone(300, 0.16, 'sawtooth', 0.05, 1000); windWhoosh(); setTimeout(backfire, 380); },
+  nos: () => { tone(200, 0.35, 'sawtooth', 0.07, 1600); windWhoosh(); setTimeout(backfire, 300); tone(900, 0.2, 'sine', 0.05, 200); }, // NOS surge + whoosh
   count: (n = 3) => { tone(392, 0.12, 'sine', 0.08); engineRev(1); },
   go: () => { tone(784, 0.3, 'sine', 0.1); engineRev(2.2); },
   finish: () => {

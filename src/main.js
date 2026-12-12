@@ -1,6 +1,6 @@
 import { pickText } from './texts.js';
 import { createRaceStats } from './stats.js';
-import { createCar, stepCar } from './physics.js';
+import { createCar, stepCar, triggerNos } from './physics.js';
 import { createBot, BOT_FIELDS, BOT_NAMES } from './bots.js';
 import { createRenderer, CAR_MODELS } from './render3d.js';
 import { loadStats, saveResult, loadModel, saveModel } from './storage.js';
@@ -267,6 +267,7 @@ function loop(ts) {
     posEl.parentElement.classList.toggle('pos-first', myPlace === 1);
     posEl.parentElement.classList.toggle('pos-last', myPlace === progresses.length && myPlace > 1);
   }
+  { const n = $('hud-nos'); if (n) { n.textContent = snap.nosUsed ? 'USED' : 'READY'; $('hud-nos-wrap').classList.toggle('ready', !snap.nosUsed); $('hud-nos-wrap').classList.toggle('used', snap.nosUsed); } }
   $('hud-wpm').textContent = Math.round(snap.wpm);
   $('hud-acc').textContent = `${Math.round(snap.accuracy * 100)}%`;
   $('hud-streak').textContent = snap.streak;
@@ -321,7 +322,7 @@ function renderTargetText() {
   while (i < race.text.length) {
     if (race.text[i] === ' ') {
       const st = race.stats.charState(i);
-      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
+      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : st === 'skipped' ? 'skipped' : '';
       const cur = i === snap.index ? ' current' : '';
       html += `<span class="ch chsp ${cls}${cur}"> </span>`;
       i++;
@@ -331,7 +332,7 @@ function renderTargetText() {
     html += '<span class="word">';
     while (i < race.text.length && race.text[i] !== ' ') {
       const st = race.stats.charState(i);
-      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : '';
+      const cls = st === 'correct' ? 'correct' : st === 'wrong' ? 'wrong' : st === 'skipped' ? 'skipped' : '';
       const cur = i === snap.index ? ' current' : '';
       html += `<span class="ch ${cls}${cur}">${race.text[i]}</span>`;
       i++;
@@ -350,6 +351,11 @@ window.addEventListener('keydown', e => {
     race.stats.backspace(); renderTargetText(); return;
   }
   if (e.key === 'Escape') { togglePause(); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (race.stats.useNos()) { triggerNos(race.car); sfx.nos(); renderTargetText(); }
+    return;
+  }
   if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
   const res = race.stats.typeChar(e.key);
   if (res.correct) sfx.keyOk();

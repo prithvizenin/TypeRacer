@@ -6,9 +6,11 @@ const BOOST_MULT = 1.6;
 const STUTTER_MS = 350;   // a mistake visibly bogs the car down
 const STUTTER_MULT = 0.25;
 
+const NOS_MS = 900, NOS_MULT = 2.2;
 export function createCar() {
-  return { x: 0, speed: 0, targetSpeed: 0, boosting: false, stutterMs: 0, pitch: 0, accel: 0, prevSpeed: 0 };
+  return { x: 0, speed: 0, targetSpeed: 0, boosting: false, stutterMs: 0, pitch: 0, accel: 0, prevSpeed: 0, nosMs: 0, nosActive: false };
 }
+export function triggerNos(car) { car.nosMs = NOS_MS; car.nosActive = true; }
 
 export function stepCar(car, dtMs, input) {
   const dt = Math.min(Math.max(dtMs, 0), 100) / 1000; // clamp: tab-hidden protection
@@ -20,6 +22,8 @@ export function stepCar(car, dtMs, input) {
   let target = (rollingWpm * 5 / 60 / Math.max(1, textLength)) * (0.4 + 0.6 * accuracy);
   if (car.boosting) target *= BOOST_MULT;
   if (car.stutterMs > 0) target *= STUTTER_MULT;
+  car.nosActive = car.nosMs > 0;
+  if (car.nosActive) target = Math.max(target * NOS_MULT, 0.22); // surge even if you just fired it
   car.targetSpeed = target;
 
   // Exponential approach (frame-rate independent): speed chases target.
@@ -41,7 +45,7 @@ export function stepCar(car, dtMs, input) {
   // backspacing a correct char never moves the car backwards.
   if (typeof input.progress === 'number') {
     const goal = Math.min(1, Math.max(car.x, input.progress));
-    const catchRate = car.boosting ? 6 : car.stutterMs > 0 ? 1.2 : 3.5;
+    const catchRate = car.nosActive ? 7 : car.boosting ? 6 : car.stutterMs > 0 ? 1.2 : 3.5;
     let nx = car.x + (goal - car.x) * (1 - Math.exp(-catchRate * dt));
     if (goal - nx < 0.002) nx = goal; // settle exactly on progress (incl. the finish)
     car.speed = dt > 0 ? (nx - car.x) / dt : 0;
@@ -51,6 +55,7 @@ export function stepCar(car, dtMs, input) {
     car.x = Math.min(1, Math.max(car.x, car.x + car.speed * dt));
   }
   car.stutterMs = Math.max(0, car.stutterMs - dtMs);
+  car.nosMs = Math.max(0, (car.nosMs ?? 0) - dtMs);
   car.prevSpeed = prevSpeed;
   return car;
 }

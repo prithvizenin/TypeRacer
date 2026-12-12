@@ -23,8 +23,26 @@ export function createRaceStats(text, now = () => Date.now()) {
       mistakes++; streak = 0;
     }
     index++;
-    if (index >= text.length && states.every(s => s === 'correct') && finishedAt === null) finishedAt = at;
+    if (index >= text.length && states.every(s => s === 'correct' || s === 'skipped') && finishedAt === null) finishedAt = at;
     return { correct };
+  }
+
+  // NOS: skip the current word (+ its trailing space) once per race.
+  // Skipped chars are NOT correct — no WPM/progress credit for typing them —
+  // but the car gets a surge (catches up through the skip). The finish
+  // requires every non-skipped char correct, so NOS can't fake completion.
+  let nosUsed = false;
+  function useNos() {
+    if (nosUsed || index >= text.length) return false;
+    if (startedAt === null) startedAt = now();
+    nosUsed = true;
+    const at = now();
+    let i = index;
+    while (i < text.length && text[i] !== ' ') { states[i] = 'skipped'; i++; }
+    if (i < text.length && text[i] === ' ') { states[i] = 'skipped'; i++; }
+    index = i;
+    if (index >= text.length && states.every(st => st === 'correct' || st === 'skipped') && finishedAt === null) finishedAt = at;
+    return true;
   }
 
   function backspace() {
@@ -66,11 +84,11 @@ export function createRaceStats(text, now = () => Date.now()) {
     const rollingWpm = inWindow === 0 ? 0 : (inWindow / 5) / (WINDOW_MS / 60000);
     return {
       index, correct: correctCompleted, mistakes, accuracy, wpm, rollingWpm,
-      streak, bestStreak,
+      streak, bestStreak, nosUsed,
       progress: text.length ? correctCompleted / text.length : 0,
       finished: finishedAt !== null, elapsedMs,
     };
   }
 
-  return { typeChar, backspace, pause, resume, snapshot, charState: i => states[i] ?? 'pending' };
+  return { typeChar, backspace, useNos, pause, resume, snapshot, charState: i => states[i] ?? 'pending' };
 }
